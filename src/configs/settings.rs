@@ -165,6 +165,15 @@ pub struct Colours {
     pub snow_colour: Colour,
 }
 
+/// Accepts IANA names only. jiff's own serde helper also accepts POSIX strings,
+/// where the sign is reversed: `UTC+10` means ten hours behind UTC.
+fn deserialize_timezone<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<TimeZone, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    TimeZone::get(&name).map_err(serde::de::Error::custom)
+}
+
 /// Detects the system timezone, falling back to UTC and logging a warning
 /// distinguishing *why* detection failed — otherwise a misconfigured device
 /// silently renders every time in UTC with no indication in its logs.
@@ -197,7 +206,7 @@ pub struct Misc {
     /// When absent from config, the system timezone is detected once at load
     /// time (UTC as a last resort), so the rest of the code always sees a
     /// concrete timezone.
-    #[serde(default = "system_timezone", with = "jiff::fmt::serde::tz::required")]
+    #[serde(default = "system_timezone", deserialize_with = "deserialize_timezone")]
     pub timezone: TimeZone,
     pub weather_data_cache_path: PathBuf,
     pub template_path: PathBuf,
@@ -708,6 +717,14 @@ date_format = "%A, %-d %B %Y""#
         #[test]
         fn unknown_name_is_a_config_error() {
             assert!(load_with_timezone("Not/AZone").is_err());
+        }
+
+        /// As POSIX strings these are valid but mean the opposite sign.
+        #[test]
+        fn posix_style_offsets_are_a_config_error() {
+            for name in ["UTC+10", "GMT-5", "AEST+10"] {
+                assert!(load_with_timezone(name).is_err(), "{name} accepted");
+            }
         }
     }
 
