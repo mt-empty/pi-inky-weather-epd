@@ -647,7 +647,9 @@ impl<'a> ContextBuilder<'a> {
         let day_end = local_forecast_window_start
             .tomorrow()
             .and_then(|tomorrow| tomorrow.start_of_day())
-            .expect("the forecast window is far from jiff's date limits");
+            .expect("the forecast window is far from jiff's date limits")
+            // A 25-hour day can end after the 24-hour window does.
+            .min(local_forecast_window_end.clone());
 
         logger::detail(format!(
             "Local forecast window: {} to {}",
@@ -697,8 +699,7 @@ impl<'a> ContextBuilder<'a> {
         self.context.feel_like_curve_data = feel_like_curve_data;
         self.context.rain_curve_data = rain_curve_data;
 
-        let axis_data_path =
-            graph.create_axis_with_labels(local_forecast_window_start.hour() as f32, clock);
+        let axis_data_path = graph.create_axis_with_labels(&local_forecast_window_start, clock);
 
         self.context.x_axis_path = axis_data_path.x_axis_path;
         self.context.y_left_axis_path = axis_data_path.y_left_axis_path;
@@ -1321,6 +1322,7 @@ mod tests {
     /// the clocks change.
     mod clock_change_days {
         use super::*;
+        use crate::configs::settings::HourFormat;
         use crate::domain::models::{HourlyForecast, Precipitation, Wind};
 
         fn hourly_at(time: &str, relative_humidity: u16) -> HourlyForecast {
@@ -1370,6 +1372,65 @@ mod tests {
                 "2026-04-05T13:00:00Z",
             );
             assert_eq!(style, FontStyle::Normal.to_string());
+        }
+
+        /// Context for 30 hours of data from `now` in Melbourne, with the
+        /// highest humidity at index `peak`.
+        fn melbourne_context(now: &str, peak: i64) -> Context {
+            let mut settings = DashboardSettings::load_test_config().unwrap();
+            settings.misc.timezone = TimeZone::get("Australia/Melbourne").unwrap();
+            settings.render_options.hour_format = HourFormat::TwentyFour;
+            let clock = FixedClock::from_rfc3339(now).unwrap();
+            let hours = (0..30)
+                .map(|i| {
+                    let time = clock.now_utc() + SignedDuration::from_hours(i);
+                    hourly_at(&time.to_string(), if i == peak { 90 } else { 50 })
+                })
+                .collect();
+            let mut builder = ContextBuilder::new(&settings, &clock);
+            builder.with_hourly_forecast_data(hours, &clock);
+            builder.context
+        }
+
+        #[test]
+        fn hour_25_is_outside_the_forecast_window() {
+            // Runs at 00:00 on 5 April; index 24 is 23:00 the same day.
+            let context = melbourne_context("2026-04-04T13:00:00Z", 24);
+            assert_eq!(context.max_relative_humidity, "50");
+            assert_eq!(context.tomorrow_marker, "");
+            assert!(context.x_labels.ends_with(">23:00</text>"));
+        }
+
+        #[test]
+        fn chart_midnight_matches_the_max_column() {
+            // 01:00 on the 23-hour day, 00:00 on the 23-hour day, and 01:00 on
+            // the 25-hour day.
+            for (now, midnight, marker_x, last_label) in [
+                ("2026-10-03T15:00:00Z", 22, Some("550"), "02:00"),
+                ("2026-10-03T14:00:00Z", 23, Some("575"), "01:00"),
+                ("2026-04-04T14:00:00Z", 24, None, "00:00"),
+            ] {
+                let style = |peak| melbourne_context(now, peak).max_relative_humidity_font_style;
+                assert_eq!(style(midnight - 1), FontStyle::Normal.to_string(), "{now}");
+                if midnight < 24 {
+                    assert_eq!(style(midnight), FontStyle::Italic.to_string(), "{now}");
+                }
+
+                let context = melbourne_context(now, 0);
+                match marker_x {
+                    Some(x) => assert!(
+                        context.tomorrow_marker.contains(&format!(r#"x1="{x}""#)),
+                        "{now}: {}",
+                        context.tomorrow_marker
+                    ),
+                    None => assert_eq!(context.tomorrow_marker, "", "{now}"),
+                }
+                assert!(
+                    context.x_labels.ends_with(&format!(">{last_label}</text>")),
+                    "{now}: {}",
+                    context.x_labels
+                );
+            }
         }
 
         #[test]

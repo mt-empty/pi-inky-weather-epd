@@ -8,7 +8,7 @@ use crate::{
     weather::icons::UVIndexIcon,
 };
 use anyhow::Error;
-use jiff::{civil::Weekday, tz::TimeZone};
+use jiff::{civil::Weekday, tz::TimeZone, SignedDuration, ZonedDateTime};
 use std::fmt;
 use strum_macros::Display;
 
@@ -535,7 +535,13 @@ fn format_hour_label(hour: f32, hour_format: HourFormat, language: Language) -> 
 
 /// Create the axis paths and labels for the graph
 impl HourlyForecastGraph {
-    pub fn create_axis_with_labels(&self, current_hour: f32, clock: &dyn Clock) -> AxisPaths {
+    /// `start` is the local time of the first data point.
+    pub fn create_axis_with_labels(&self, start: &ZonedDateTime, clock: &dyn Clock) -> AxisPaths {
+        // Found by date because midnight isn't always `24 - hour` hours away:
+        // the clocks may change before it.
+        let tomorrow_x = (1..24)
+            .find(|&hours| (start + SignedDuration::from_hours(hours)).date() != start.date())
+            .unwrap_or(24) as f32;
         let range_x = self.ending_x - self.starting_x + 1.0; // +1 because last hour is 23
         let range_y_left = self.max_y - self.min_y;
         let range_y_right = 100.0; // Rain data is in percentage
@@ -593,7 +599,8 @@ impl HourlyForecastGraph {
 
         // X-axis ticks and labels
         let x_labels = self.generate_x_axis_labels(
-            current_hour,
+            start,
+            tomorrow_x,
             map_x,
             x_axis_y,
             &mut x_axis_path,
@@ -613,8 +620,8 @@ impl HourlyForecastGraph {
             y_right_step,
         );
 
-        let tomorrow_marker = if current_hour != 0.0 {
-            self.draw_tomorrow_line(map_x(24.0 - current_hour), clock)
+        let tomorrow_marker = if tomorrow_x < 24.0 {
+            self.draw_tomorrow_line(map_x(tomorrow_x), clock)
         } else {
             String::new()
         };
@@ -719,7 +726,8 @@ impl HourlyForecastGraph {
     #[allow(clippy::too_many_arguments)]
     fn generate_x_axis_labels(
         &self,
-        current_hour: f32,
+        start: &ZonedDateTime,
+        tomorrow_x: f32,
         map_x: impl Fn(f32) -> f32,
         x_axis_y: f32,
         x_axis_path: &mut String,
@@ -746,7 +754,7 @@ impl HourlyForecastGraph {
 
             let x_guideline_len = self.height;
             // do not draw guideline if it overlaps with tomorrow's line
-            if x_val != (24.0 - current_hour) {
+            if x_val != tomorrow_x {
                 x_axis_guideline_path.push_str(&format!(
                     r#" M {xs} {x_guideline_len} v -{x_guideline_len} m 0 2 v -2"#
                 ));
@@ -754,7 +762,7 @@ impl HourlyForecastGraph {
             // Label: placed below the x-axis line
             let label_x = xs;
             let label_y = self.height + 20.0;
-            let hour = (current_hour + x_val) % 24.0;
+            let hour = (start + SignedDuration::from_hours(x_val as i64)).hour() as f32;
             let label_str = format_hour_label(hour, self.hour_format, self.language);
 
             x_labels.push_str(&format!(
