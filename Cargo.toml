@@ -26,7 +26,7 @@ strum = "0.28"
 strum_macros = "0.28"
 config = "0.15"
 tinytemplate = "1.2"
-resvg = "0.49"
+resvg = "0.51"
 zip = "9.0.5"
 semver = "1.0"
 tempfile = "3.17"
@@ -37,7 +37,6 @@ clap = { version = "4.5", features = ["derive"], optional = true }
 # dev dependencies
 [dev-dependencies]
 insta = "1.45.1"
-usvg = "0.49"
 cross = "0.2"                                                            # needed for ci/cd to compile and test for different architectures
 wiremock = "0.6.5"
 tokio = { version = "1.48.0", features = ["macros", "rt-multi-thread"] }

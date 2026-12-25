@@ -1,6 +1,7 @@
 mod helpers;
 
 use helpers::test_utils;
+use resvg::usvg;
 use std::fs;
 
 /// Validates that the base SVG template file is valid
@@ -12,7 +13,11 @@ fn base_template_svg_ok() {
     let settings = test_utils::test_settings(|_| {});
     let svg_content = fs::read_to_string(&settings.misc.template_path)
         .expect("Failed to read the base template SVG file");
-    let svg_tree = usvg::Tree::from_str(&svg_content, &usvg::Options::default());
+    let svg_tree = usvg::Tree::from_str(
+        &svg_content,
+        &usvg::Options::default(),
+        &usvg::Resolvers::default(),
+    );
 
     assert!(
         svg_tree.is_ok(),
