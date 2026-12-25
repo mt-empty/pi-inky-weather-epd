@@ -3,6 +3,7 @@ use std::{
     fmt::{self, Display},
 };
 
+use jiff::{civil, tz::TimeZone, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::{format_localized_date, Language};
@@ -372,16 +373,13 @@ pub const HEADER_DATE_MAX_WIDTH_PX: u32 = 510;
 const HEADER_DATE_FONT_FAMILY: &str = "Roboto, sans-serif";
 const HEADER_DATE_FONT_SIZE: f32 = 35.0;
 
-/// Validates the syntax of a chrono strftime date format string. Whether it
+/// Validates the syntax of a strftime date format string. Whether it
 /// fits the header depends on `render_options.language`, which this
 /// field-level validator can't see; see [`widest_header_date_width`].
 ///
 /// # Validation Rules
 /// 1. Format string must not be empty or whitespace-only
-/// 2. chrono must be able to render it
-///
-/// Note: Invalid specifiers like `%Q` will be output literally by chrono's format().
-/// This is acceptable - users will see the issue immediately on their display.
+/// 2. It must render without error
 ///
 /// # Examples
 /// ```
@@ -400,22 +398,17 @@ pub fn is_valid_date_format(format: &str) -> Result<(), ValidationError> {
         ));
     }
 
-    use chrono::{TimeZone, Utc};
-    use std::fmt::Write;
-    let date = Utc.with_ymd_and_hms(2025, 9, 17, 12, 0, 0).unwrap();
+    format_localized_date(&noon_utc(civil::date(2025, 9, 17)), trimmed, Language::En)
+        .map(|_| ())
+        .map_err(|_| {
+            ValidationError::new("Date format contains an invalid or unsupported specifier")
+        })
+}
 
-    // Write into a buffer instead of calling `.to_string()`: chrono's
-    // `DelayedFormat::fmt` returns `Err` for some malformed specifiers (e.g.
-    // an unterminated "%{"), and `ToString::to_string()` panics on that
-    // instead of propagating it.
-    let mut formatted = String::new();
-    if write!(formatted, "{}", date.format(trimmed)).is_err() {
-        return Err(ValidationError::new(
-            "Date format contains an invalid or unsupported specifier",
-        ));
-    }
-
-    Ok(())
+fn noon_utc(date: civil::Date) -> ZonedDateTime {
+    TimeZone::UTC
+        .to_zoned_datetime(date.at(12, 0, 0, 0))
+        .expect("noon UTC exists on every date well inside jiff's range")
 }
 
 /// Rendered pixel width of the widest header `format` can produce in
@@ -428,21 +421,18 @@ pub fn is_valid_date_format(format: &str) -> Result<(), ValidationError> {
 /// month on that weekday) with two-digit days, which finds the widest
 /// combination in 19 renders instead of all 84.
 pub fn widest_header_date_width(format: &str, language: Language) -> Option<u32> {
-    use chrono::{Datelike, NaiveDate, TimeZone, Utc};
     use std::collections::HashMap;
 
     let mut cache: HashMap<String, Option<u32>> = HashMap::new();
-    let mut width_on = |date: NaiveDate| -> Option<u32> {
-        let datetime = Utc.from_utc_datetime(&date.and_hms_opt(12, 0, 0)?);
-        let rendered = format_localized_date(datetime, format.trim(), language);
+    let mut width_on = |date: civil::Date| -> Option<u32> {
+        let rendered = format_localized_date(&noon_utc(date), format.trim(), language).ok()?;
         *cache.entry(rendered).or_insert_with_key(|text| {
             measure_text_ink_width(text, HEADER_DATE_FONT_FAMILY, HEADER_DATE_FONT_SIZE)
         })
     };
 
     // 22..=28 holds every weekday exactly once, all with two-digit days.
-    let days =
-        |month: u32| (22..=28).filter_map(move |day| NaiveDate::from_ymd_opt(2025, month, day));
+    let days = |month: i8| (22..=28).filter_map(move |day| civil::Date::new(2025, month, day).ok());
 
     let mut widest: Option<u32> = None;
     let mut widest_weekday = None;
@@ -470,20 +460,26 @@ pub fn widest_header_date_width(format: &str, language: Language) -> Option<u32>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use jiff::Timestamp;
     use strum::IntoEnumIterator;
 
     /// Formats a fixed date (Saturday, December 6, 2025) with the given format string.
     fn format_test_date(format: &str) -> String {
-        let test_date = Utc.with_ymd_and_hms(2025, 12, 6, 10, 30, 0).unwrap();
-        test_date.format(format).to_string()
+        let test_date = "2025-12-06T10:30:00Z"
+            .parse::<Timestamp>()
+            .unwrap()
+            .to_zoned_datetime(TimeZone::UTC);
+        format_localized_date(&test_date, format, Language::En).unwrap()
     }
 
     /// Formats the longest possible date (Sunday, 28 September 2025 —
     /// longest day + month name combination).
     fn format_longest_date(format: &str) -> String {
-        let test_date = Utc.with_ymd_and_hms(2025, 9, 28, 10, 30, 0).unwrap();
-        test_date.format(format).to_string()
+        let test_date = "2025-09-28T10:30:00Z"
+            .parse::<Timestamp>()
+            .unwrap()
+            .to_zoned_datetime(TimeZone::UTC);
+        format_localized_date(&test_date, format, Language::En).unwrap()
     }
 
     mod regional_formats {
@@ -649,7 +645,6 @@ mod tests {
 
     mod header_width {
         use super::*;
-        use chrono::NaiveDate;
 
         fn fits(format: &str, language: Language) -> bool {
             let width = widest_header_date_width(format, language)
@@ -703,11 +698,11 @@ mod tests {
             ] {
                 let exhaustive = (1..=12)
                     .flat_map(|month| {
-                        (22..=28).filter_map(move |day| NaiveDate::from_ymd_opt(2025, month, day))
+                        (22..=28).filter_map(move |day| civil::Date::new(2025, month, day).ok())
                     })
                     .map(|date| {
-                        let datetime = Utc.from_utc_datetime(&date.and_hms_opt(12, 0, 0).unwrap());
-                        let text = format_localized_date(datetime, format, language);
+                        let text =
+                            format_localized_date(&noon_utc(date), format, language).unwrap();
                         measure_text_ink_width(
                             &text,
                             HEADER_DATE_FONT_FAMILY,
@@ -731,7 +726,7 @@ mod tests {
 
         proptest! {
             /// `format` is user-controlled config, not API data, but it still
-            /// reaches chrono's `strftime`-style formatter with no prior
+            /// reaches jiff's `strftime`-style formatter with no prior
             /// sanitization beyond the empty/whitespace check — arbitrary
             /// strings (unicode, unmatched `%` sequences, huge inputs) should
             /// never panic, only return `Ok`/`Err`.
@@ -741,16 +736,16 @@ mod tests {
             }
 
             /// `format_localized_date` swaps `%A`/`%a`/`%B`/`%b` for translated
-            /// names after chrono runs; for any syntactically valid format
+            /// names after jiff runs; for any syntactically valid format
             /// that substitution must not make rendering panic in any language.
             #[test]
             fn valid_formats_render_in_every_language(
                 format in date_format_strategy()
             ) {
                 if is_valid_date_format(&format).is_ok() {
-                    let date = Utc.with_ymd_and_hms(2023, 9, 27, 10, 30, 0).unwrap();
+                    let date = noon_utc(civil::date(2023, 9, 27));
                     for language in Language::iter() {
-                        let _ = format_localized_date(date, format.trim(), language);
+                        format_localized_date(&date, format.trim(), language).unwrap();
                     }
                 }
             }

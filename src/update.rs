@@ -2,7 +2,7 @@ use crate::clock::Clock;
 use crate::configs::settings::DashboardSettings;
 use crate::logger;
 use anyhow::{Context, Error, Result};
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use semver::Version;
 use serde::Deserialize;
 use std::io::{ErrorKind, Seek, SeekFrom};
@@ -89,30 +89,31 @@ impl UpdateService {
 
         if last_checked_path.exists() {
             let contents = fs::read_to_string(&last_checked_path)?;
-            let last_check_utc = DateTime::parse_from_rfc3339(contents.trim())
-                .map_err(Error::msg)?
-                .with_timezone(&Utc);
+            let last_check_utc = contents.trim().parse::<Timestamp>().map_err(Error::msg)?;
 
-            let elapsed = now_utc.signed_duration_since(last_check_utc);
-            if elapsed <= Duration::days(self.update_interval_days) {
+            let elapsed = now_utc.duration_since(last_check_utc);
+            let elapsed_days = elapsed.as_hours() / 24;
+            let interval = SignedDuration::from_hours(24 * self.update_interval_days);
+            if elapsed <= interval {
+                // Saturates because a very large interval is a valid way to say "never".
+                let next_check_utc = last_check_utc
+                    .saturating_add(interval)
+                    .unwrap_or(Timestamp::MAX);
                 logger::info(format!(
                     "Update check skipped: {} days since last check (threshold: {} days)",
-                    elapsed.num_days(),
-                    self.update_interval_days
+                    elapsed_days, self.update_interval_days
                 ));
                 logger::debug(format!(
                     "Last checked: {}, Next check after: {}",
-                    last_check_utc.format("%Y-%m-%d %H:%M UTC"),
-                    (last_check_utc + Duration::days(self.update_interval_days))
-                        .format("%Y-%m-%d %H:%M UTC")
+                    last_check_utc.strftime("%Y-%m-%d %H:%M UTC"),
+                    next_check_utc.strftime("%Y-%m-%d %H:%M UTC")
                 ));
                 return self.remove_stale_backup();
             }
 
             logger::info(format!(
                 "It's been more than {} days ({} days elapsed), Checking for latest version...",
-                self.update_interval_days,
-                elapsed.num_days()
+                self.update_interval_days, elapsed_days
             ));
         }
 
@@ -123,7 +124,7 @@ impl UpdateService {
         };
 
         if result.is_ok() {
-            fs::write(&last_checked_path, now_utc.to_rfc3339())?;
+            fs::write(&last_checked_path, now_utc.to_string())?;
         }
         write_update_status(&self.base_dir, &result);
 

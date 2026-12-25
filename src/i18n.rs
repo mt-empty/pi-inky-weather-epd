@@ -1,6 +1,10 @@
-use chrono::{DateTime, Datelike, TimeZone, Weekday};
+use anyhow::{bail, Result};
+use jiff::{
+    civil::Weekday,
+    fmt::strtime::{BrokenDownTime, Config, PosixCustom},
+    ZonedDateTime,
+};
 use serde::Deserialize;
-use std::fmt::Display;
 use strum_macros::{Display as StrumDisplay, EnumIter};
 
 /// A supported UI language (`render_options.language`), deserialized
@@ -159,139 +163,139 @@ pub fn translate(key: TranslationKey, language: Language) -> &'static str {
 pub fn weekday_short(weekday: Weekday, language: Language) -> &'static str {
     match language {
         Language::En => match weekday {
-            Weekday::Mon => "Mon",
-            Weekday::Tue => "Tue",
-            Weekday::Wed => "Wed",
-            Weekday::Thu => "Thu",
-            Weekday::Fri => "Fri",
-            Weekday::Sat => "Sat",
-            Weekday::Sun => "Sun",
+            Weekday::Monday => "Mon",
+            Weekday::Tuesday => "Tue",
+            Weekday::Wednesday => "Wed",
+            Weekday::Thursday => "Thu",
+            Weekday::Friday => "Fri",
+            Weekday::Saturday => "Sat",
+            Weekday::Sunday => "Sun",
         },
         Language::Fr => match weekday {
-            Weekday::Mon => "Lun",
-            Weekday::Tue => "Mar",
-            Weekday::Wed => "Mer",
-            Weekday::Thu => "Jeu",
-            Weekday::Fri => "Ven",
-            Weekday::Sat => "Sam",
-            Weekday::Sun => "Dim",
+            Weekday::Monday => "Lun",
+            Weekday::Tuesday => "Mar",
+            Weekday::Wednesday => "Mer",
+            Weekday::Thursday => "Jeu",
+            Weekday::Friday => "Ven",
+            Weekday::Saturday => "Sam",
+            Weekday::Sunday => "Dim",
         },
         Language::De => match weekday {
-            Weekday::Mon => "Mo",
-            Weekday::Tue => "Di",
-            Weekday::Wed => "Mi",
-            Weekday::Thu => "Do",
-            Weekday::Fri => "Fr",
-            Weekday::Sat => "Sa",
-            Weekday::Sun => "So",
+            Weekday::Monday => "Mo",
+            Weekday::Tuesday => "Di",
+            Weekday::Wednesday => "Mi",
+            Weekday::Thursday => "Do",
+            Weekday::Friday => "Fr",
+            Weekday::Saturday => "Sa",
+            Weekday::Sunday => "So",
         },
         Language::Es => match weekday {
-            Weekday::Mon => "Lun",
-            Weekday::Tue => "Mar",
-            Weekday::Wed => "Mie",
-            Weekday::Thu => "Jue",
-            Weekday::Fri => "Vie",
-            Weekday::Sat => "Sab",
-            Weekday::Sun => "Dom",
+            Weekday::Monday => "Lun",
+            Weekday::Tuesday => "Mar",
+            Weekday::Wednesday => "Mie",
+            Weekday::Thursday => "Jue",
+            Weekday::Friday => "Vie",
+            Weekday::Saturday => "Sab",
+            Weekday::Sunday => "Dom",
         },
         Language::Ja => match weekday {
-            Weekday::Mon => "月",
-            Weekday::Tue => "火",
-            Weekday::Wed => "水",
-            Weekday::Thu => "木",
-            Weekday::Fri => "金",
-            Weekday::Sat => "土",
-            Weekday::Sun => "日",
+            Weekday::Monday => "月",
+            Weekday::Tuesday => "火",
+            Weekday::Wednesday => "水",
+            Weekday::Thursday => "木",
+            Weekday::Friday => "金",
+            Weekday::Saturday => "土",
+            Weekday::Sunday => "日",
         },
         Language::Ru => match weekday {
-            Weekday::Mon => "Пн",
-            Weekday::Tue => "Вт",
-            Weekday::Wed => "Ср",
-            Weekday::Thu => "Чт",
-            Weekday::Fri => "Пт",
-            Weekday::Sat => "Сб",
-            Weekday::Sun => "Вс",
+            Weekday::Monday => "Пн",
+            Weekday::Tuesday => "Вт",
+            Weekday::Wednesday => "Ср",
+            Weekday::Thursday => "Чт",
+            Weekday::Friday => "Пт",
+            Weekday::Saturday => "Сб",
+            Weekday::Sunday => "Вс",
         },
         Language::Uk => match weekday {
-            Weekday::Mon => "Пн",
-            Weekday::Tue => "Вт",
-            Weekday::Wed => "Ср",
-            Weekday::Thu => "Чт",
-            Weekday::Fri => "Пт",
-            Weekday::Sat => "Сб",
-            Weekday::Sun => "Нд",
+            Weekday::Monday => "Пн",
+            Weekday::Tuesday => "Вт",
+            Weekday::Wednesday => "Ср",
+            Weekday::Thursday => "Чт",
+            Weekday::Friday => "Пт",
+            Weekday::Saturday => "Сб",
+            Weekday::Sunday => "Нд",
         },
         Language::It => match weekday {
-            Weekday::Mon => "Lun",
-            Weekday::Tue => "Mar",
-            Weekday::Wed => "Mer",
-            Weekday::Thu => "Gio",
-            Weekday::Fri => "Ven",
-            Weekday::Sat => "Sab",
-            Weekday::Sun => "Dom",
+            Weekday::Monday => "Lun",
+            Weekday::Tuesday => "Mar",
+            Weekday::Wednesday => "Mer",
+            Weekday::Thursday => "Gio",
+            Weekday::Friday => "Ven",
+            Weekday::Saturday => "Sab",
+            Weekday::Sunday => "Dom",
         },
         Language::Pt => match weekday {
-            Weekday::Mon => "Seg",
-            Weekday::Tue => "Ter",
-            Weekday::Wed => "Qua",
-            Weekday::Thu => "Qui",
-            Weekday::Fri => "Sex",
-            Weekday::Sat => "Sáb",
-            Weekday::Sun => "Dom",
+            Weekday::Monday => "Seg",
+            Weekday::Tuesday => "Ter",
+            Weekday::Wednesday => "Qua",
+            Weekday::Thursday => "Qui",
+            Weekday::Friday => "Sex",
+            Weekday::Saturday => "Sáb",
+            Weekday::Sunday => "Dom",
         },
         Language::Nl => match weekday {
-            Weekday::Mon => "Ma",
-            Weekday::Tue => "Di",
-            Weekday::Wed => "Wo",
-            Weekday::Thu => "Do",
-            Weekday::Fri => "Vr",
-            Weekday::Sat => "Za",
-            Weekday::Sun => "Zo",
+            Weekday::Monday => "Ma",
+            Weekday::Tuesday => "Di",
+            Weekday::Wednesday => "Wo",
+            Weekday::Thursday => "Do",
+            Weekday::Friday => "Vr",
+            Weekday::Saturday => "Za",
+            Weekday::Sunday => "Zo",
         },
         Language::Pl => match weekday {
-            Weekday::Mon => "Pn",
-            Weekday::Tue => "Wt",
-            Weekday::Wed => "Śr",
-            Weekday::Thu => "Cz",
-            Weekday::Fri => "Pt",
-            Weekday::Sat => "So",
-            Weekday::Sun => "Nd",
+            Weekday::Monday => "Pn",
+            Weekday::Tuesday => "Wt",
+            Weekday::Wednesday => "Śr",
+            Weekday::Thursday => "Cz",
+            Weekday::Friday => "Pt",
+            Weekday::Saturday => "So",
+            Weekday::Sunday => "Nd",
         },
         Language::Sv => match weekday {
-            Weekday::Mon => "Mån",
-            Weekday::Tue => "Tis",
-            Weekday::Wed => "Ons",
-            Weekday::Thu => "Tor",
-            Weekday::Fri => "Fre",
-            Weekday::Sat => "Lör",
-            Weekday::Sun => "Sön",
+            Weekday::Monday => "Mån",
+            Weekday::Tuesday => "Tis",
+            Weekday::Wednesday => "Ons",
+            Weekday::Thursday => "Tor",
+            Weekday::Friday => "Fre",
+            Weekday::Saturday => "Lör",
+            Weekday::Sunday => "Sön",
         },
         Language::Nb => match weekday {
-            Weekday::Mon => "Man",
-            Weekday::Tue => "Tir",
-            Weekday::Wed => "Ons",
-            Weekday::Thu => "Tor",
-            Weekday::Fri => "Fre",
-            Weekday::Sat => "Lør",
-            Weekday::Sun => "Søn",
+            Weekday::Monday => "Man",
+            Weekday::Tuesday => "Tir",
+            Weekday::Wednesday => "Ons",
+            Weekday::Thursday => "Tor",
+            Weekday::Friday => "Fre",
+            Weekday::Saturday => "Lør",
+            Weekday::Sunday => "Søn",
         },
         Language::Da => match weekday {
-            Weekday::Mon => "Man",
-            Weekday::Tue => "Tir",
-            Weekday::Wed => "Ons",
-            Weekday::Thu => "Tor",
-            Weekday::Fri => "Fre",
-            Weekday::Sat => "Lør",
-            Weekday::Sun => "Søn",
+            Weekday::Monday => "Man",
+            Weekday::Tuesday => "Tir",
+            Weekday::Wednesday => "Ons",
+            Weekday::Thursday => "Tor",
+            Weekday::Friday => "Fre",
+            Weekday::Saturday => "Lør",
+            Weekday::Sunday => "Søn",
         },
         Language::Cs => match weekday {
-            Weekday::Mon => "Po",
-            Weekday::Tue => "Út",
-            Weekday::Wed => "St",
-            Weekday::Thu => "Čt",
-            Weekday::Fri => "Pá",
-            Weekday::Sat => "So",
-            Weekday::Sun => "Ne",
+            Weekday::Monday => "Po",
+            Weekday::Tuesday => "Út",
+            Weekday::Wednesday => "St",
+            Weekday::Thursday => "Čt",
+            Weekday::Friday => "Pá",
+            Weekday::Saturday => "So",
+            Weekday::Sunday => "Ne",
         },
     }
 }
@@ -299,144 +303,144 @@ pub fn weekday_short(weekday: Weekday, language: Language) -> &'static str {
 pub fn weekday_long(weekday: Weekday, language: Language) -> &'static str {
     match language {
         Language::En => match weekday {
-            Weekday::Mon => "Monday",
-            Weekday::Tue => "Tuesday",
-            Weekday::Wed => "Wednesday",
-            Weekday::Thu => "Thursday",
-            Weekday::Fri => "Friday",
-            Weekday::Sat => "Saturday",
-            Weekday::Sun => "Sunday",
+            Weekday::Monday => "Monday",
+            Weekday::Tuesday => "Tuesday",
+            Weekday::Wednesday => "Wednesday",
+            Weekday::Thursday => "Thursday",
+            Weekday::Friday => "Friday",
+            Weekday::Saturday => "Saturday",
+            Weekday::Sunday => "Sunday",
         },
         Language::Fr => match weekday {
-            Weekday::Mon => "Lundi",
-            Weekday::Tue => "Mardi",
-            Weekday::Wed => "Mercredi",
-            Weekday::Thu => "Jeudi",
-            Weekday::Fri => "Vendredi",
-            Weekday::Sat => "Samedi",
-            Weekday::Sun => "Dimanche",
+            Weekday::Monday => "Lundi",
+            Weekday::Tuesday => "Mardi",
+            Weekday::Wednesday => "Mercredi",
+            Weekday::Thursday => "Jeudi",
+            Weekday::Friday => "Vendredi",
+            Weekday::Saturday => "Samedi",
+            Weekday::Sunday => "Dimanche",
         },
         Language::De => match weekday {
-            Weekday::Mon => "Montag",
-            Weekday::Tue => "Dienstag",
-            Weekday::Wed => "Mittwoch",
-            Weekday::Thu => "Donnerstag",
-            Weekday::Fri => "Freitag",
-            Weekday::Sat => "Samstag",
-            Weekday::Sun => "Sonntag",
+            Weekday::Monday => "Montag",
+            Weekday::Tuesday => "Dienstag",
+            Weekday::Wednesday => "Mittwoch",
+            Weekday::Thursday => "Donnerstag",
+            Weekday::Friday => "Freitag",
+            Weekday::Saturday => "Samstag",
+            Weekday::Sunday => "Sonntag",
         },
         Language::Es => match weekday {
-            Weekday::Mon => "Lunes",
-            Weekday::Tue => "Martes",
-            Weekday::Wed => "Miércoles",
-            Weekday::Thu => "Jueves",
-            Weekday::Fri => "Viernes",
-            Weekday::Sat => "Sábado",
-            Weekday::Sun => "Domingo",
+            Weekday::Monday => "Lunes",
+            Weekday::Tuesday => "Martes",
+            Weekday::Wednesday => "Miércoles",
+            Weekday::Thursday => "Jueves",
+            Weekday::Friday => "Viernes",
+            Weekday::Saturday => "Sábado",
+            Weekday::Sunday => "Domingo",
         },
         Language::Ja => match weekday {
-            Weekday::Mon => "月曜日",
-            Weekday::Tue => "火曜日",
-            Weekday::Wed => "水曜日",
-            Weekday::Thu => "木曜日",
-            Weekday::Fri => "金曜日",
-            Weekday::Sat => "土曜日",
-            Weekday::Sun => "日曜日",
+            Weekday::Monday => "月曜日",
+            Weekday::Tuesday => "火曜日",
+            Weekday::Wednesday => "水曜日",
+            Weekday::Thursday => "木曜日",
+            Weekday::Friday => "金曜日",
+            Weekday::Saturday => "土曜日",
+            Weekday::Sunday => "日曜日",
         },
         Language::Ru => match weekday {
-            Weekday::Mon => "Понедельник",
-            Weekday::Tue => "Вторник",
-            Weekday::Wed => "Среда",
-            Weekday::Thu => "Четверг",
-            Weekday::Fri => "Пятница",
-            Weekday::Sat => "Суббота",
-            Weekday::Sun => "Воскресенье",
+            Weekday::Monday => "Понедельник",
+            Weekday::Tuesday => "Вторник",
+            Weekday::Wednesday => "Среда",
+            Weekday::Thursday => "Четверг",
+            Weekday::Friday => "Пятница",
+            Weekday::Saturday => "Суббота",
+            Weekday::Sunday => "Воскресенье",
         },
         Language::Uk => match weekday {
-            Weekday::Mon => "Понеділок",
-            Weekday::Tue => "Вівторок",
-            Weekday::Wed => "Середа",
-            Weekday::Thu => "Четвер",
-            Weekday::Fri => "П’ятниця",
-            Weekday::Sat => "Субота",
-            Weekday::Sun => "Неділя",
+            Weekday::Monday => "Понеділок",
+            Weekday::Tuesday => "Вівторок",
+            Weekday::Wednesday => "Середа",
+            Weekday::Thursday => "Четвер",
+            Weekday::Friday => "П’ятниця",
+            Weekday::Saturday => "Субота",
+            Weekday::Sunday => "Неділя",
         },
         Language::It => match weekday {
-            Weekday::Mon => "Lunedì",
-            Weekday::Tue => "Martedì",
-            Weekday::Wed => "Mercoledì",
-            Weekday::Thu => "Giovedì",
-            Weekday::Fri => "Venerdì",
-            Weekday::Sat => "Sabato",
-            Weekday::Sun => "Domenica",
+            Weekday::Monday => "Lunedì",
+            Weekday::Tuesday => "Martedì",
+            Weekday::Wednesday => "Mercoledì",
+            Weekday::Thursday => "Giovedì",
+            Weekday::Friday => "Venerdì",
+            Weekday::Saturday => "Sabato",
+            Weekday::Sunday => "Domenica",
         },
         Language::Pt => match weekday {
-            Weekday::Mon => "Segunda",
-            Weekday::Tue => "Terça",
-            Weekday::Wed => "Quarta",
-            Weekday::Thu => "Quinta",
-            Weekday::Fri => "Sexta",
-            Weekday::Sat => "Sábado",
-            Weekday::Sun => "Domingo",
+            Weekday::Monday => "Segunda",
+            Weekday::Tuesday => "Terça",
+            Weekday::Wednesday => "Quarta",
+            Weekday::Thursday => "Quinta",
+            Weekday::Friday => "Sexta",
+            Weekday::Saturday => "Sábado",
+            Weekday::Sunday => "Domingo",
         },
         Language::Nl => match weekday {
-            Weekday::Mon => "Maandag",
-            Weekday::Tue => "Dinsdag",
-            Weekday::Wed => "Woensdag",
-            Weekday::Thu => "Donderdag",
-            Weekday::Fri => "Vrijdag",
-            Weekday::Sat => "Zaterdag",
-            Weekday::Sun => "Zondag",
+            Weekday::Monday => "Maandag",
+            Weekday::Tuesday => "Dinsdag",
+            Weekday::Wednesday => "Woensdag",
+            Weekday::Thursday => "Donderdag",
+            Weekday::Friday => "Vrijdag",
+            Weekday::Saturday => "Zaterdag",
+            Weekday::Sunday => "Zondag",
         },
         Language::Pl => match weekday {
-            Weekday::Mon => "Poniedziałek",
-            Weekday::Tue => "Wtorek",
-            Weekday::Wed => "Środa",
-            Weekday::Thu => "Czwartek",
-            Weekday::Fri => "Piątek",
-            Weekday::Sat => "Sobota",
-            Weekday::Sun => "Niedziela",
+            Weekday::Monday => "Poniedziałek",
+            Weekday::Tuesday => "Wtorek",
+            Weekday::Wednesday => "Środa",
+            Weekday::Thursday => "Czwartek",
+            Weekday::Friday => "Piątek",
+            Weekday::Saturday => "Sobota",
+            Weekday::Sunday => "Niedziela",
         },
         Language::Sv => match weekday {
-            Weekday::Mon => "Måndag",
-            Weekday::Tue => "Tisdag",
-            Weekday::Wed => "Onsdag",
-            Weekday::Thu => "Torsdag",
-            Weekday::Fri => "Fredag",
-            Weekday::Sat => "Lördag",
-            Weekday::Sun => "Söndag",
+            Weekday::Monday => "Måndag",
+            Weekday::Tuesday => "Tisdag",
+            Weekday::Wednesday => "Onsdag",
+            Weekday::Thursday => "Torsdag",
+            Weekday::Friday => "Fredag",
+            Weekday::Saturday => "Lördag",
+            Weekday::Sunday => "Söndag",
         },
         Language::Nb => match weekday {
-            Weekday::Mon => "Mandag",
-            Weekday::Tue => "Tirsdag",
-            Weekday::Wed => "Onsdag",
-            Weekday::Thu => "Torsdag",
-            Weekday::Fri => "Fredag",
-            Weekday::Sat => "Lørdag",
-            Weekday::Sun => "Søndag",
+            Weekday::Monday => "Mandag",
+            Weekday::Tuesday => "Tirsdag",
+            Weekday::Wednesday => "Onsdag",
+            Weekday::Thursday => "Torsdag",
+            Weekday::Friday => "Fredag",
+            Weekday::Saturday => "Lørdag",
+            Weekday::Sunday => "Søndag",
         },
         Language::Da => match weekday {
-            Weekday::Mon => "Mandag",
-            Weekday::Tue => "Tirsdag",
-            Weekday::Wed => "Onsdag",
-            Weekday::Thu => "Torsdag",
-            Weekday::Fri => "Fredag",
-            Weekday::Sat => "Lørdag",
-            Weekday::Sun => "Søndag",
+            Weekday::Monday => "Mandag",
+            Weekday::Tuesday => "Tirsdag",
+            Weekday::Wednesday => "Onsdag",
+            Weekday::Thursday => "Torsdag",
+            Weekday::Friday => "Fredag",
+            Weekday::Saturday => "Lørdag",
+            Weekday::Sunday => "Søndag",
         },
         Language::Cs => match weekday {
-            Weekday::Mon => "Pondělí",
-            Weekday::Tue => "Úterý",
-            Weekday::Wed => "Středa",
-            Weekday::Thu => "Čtvrtek",
-            Weekday::Fri => "Pátek",
-            Weekday::Sat => "Sobota",
-            Weekday::Sun => "Neděle",
+            Weekday::Monday => "Pondělí",
+            Weekday::Tuesday => "Úterý",
+            Weekday::Wednesday => "Středa",
+            Weekday::Thursday => "Čtvrtek",
+            Weekday::Friday => "Pátek",
+            Weekday::Saturday => "Sobota",
+            Weekday::Sunday => "Neděle",
         },
     }
 }
 
-pub fn month_short(month: u32, language: Language) -> &'static str {
+pub fn month_short(month: i8, language: Language) -> &'static str {
     match language {
         Language::En => match month {
             1 => "Jan",
@@ -666,7 +670,7 @@ pub fn month_short(month: u32, language: Language) -> &'static str {
     }
 }
 
-pub fn month_long(month: u32, language: Language) -> &'static str {
+pub fn month_long(month: i8, language: Language) -> &'static str {
     match language {
         Language::En => match month {
             1 => "January",
@@ -896,18 +900,12 @@ pub fn month_long(month: u32, language: Language) -> &'static str {
     }
 }
 
-/// Swaps chrono's `%A`/`%a`/`%B`/`%b` specifiers for null-byte-delimited
-/// sentinels (`format_localized_date` replaces these with translated names
-/// after chrono has rendered everything else), leaving every other
-/// specifier — including an escaped `%%` — untouched.
+/// Rewrites a user's `date_format` for jiff: weekday and month names become
+/// null-byte-delimited sentinels when `localize` is set, and specifiers that
+/// existing configs may use but jiff lacks or renders differently are expanded.
 ///
-/// This walks the string one `%`-token at a time instead of doing a plain
-/// substring replace, specifically so `%%A` (chrono's escape for a literal
-/// "%A") isn't misread as the specifier `%A`: a substring replace would
-/// match the `%A` inside `%%A` and corrupt the escape into an invalid
-/// specifier, which made chrono's formatter — and `.to_string()` on it —
-/// panic.
-fn substitute_localizable_specifiers(format: &str) -> String {
+/// Walks one `%` token at a time so an escaped `%%A` is not misread as `%A`.
+fn prepare_date_format(format: &str, localize: bool) -> Result<String> {
     let mut result = String::with_capacity(format.len());
     let mut chars = format.chars().peekable();
 
@@ -916,61 +914,73 @@ fn substitute_localizable_specifiers(format: &str) -> String {
             result.push(c);
             continue;
         }
-        match chars.peek() {
-            Some('%') => {
-                // Escaped literal percent — leave both chars for chrono.
+
+        let mut flags = String::new();
+        while let Some(flag) = chars.next_if(|c| "-_0^#".contains(*c) || c.is_ascii_digit()) {
+            flags.push(flag);
+        }
+        let specifier = chars.next();
+
+        match (flags.as_str(), specifier) {
+            ("", Some('A')) if localize => result.push_str("\x00WL\x00"),
+            ("", Some('a')) if localize => result.push_str("\x00WS\x00"),
+            ("", Some('B')) if localize => result.push_str("\x00ML\x00"),
+            ("", Some('b')) if localize => result.push_str("\x00MS\x00"),
+            ("", Some('f')) => result.push_str("%9f"),
+            ("", Some('v')) => result.push_str("%e-%b-%Y"),
+            ("", Some('+')) => result.push_str("%Y-%m-%dT%H:%M:%S%.f%:z"),
+            // jiff accepts these, but they would print untranslated English.
+            (flags, Some(name @ ('A' | 'a' | 'B' | 'b' | 'h'))) if !flags.is_empty() => {
+                bail!("flags are not supported on names: %{flags}{name}")
+            }
+            (flags, specifier) => {
                 result.push('%');
-                result.push(chars.next().expect("peek confirmed a next char"));
+                result.push_str(flags);
+                result.extend(specifier);
             }
-            Some('A') => {
-                result.push_str("\x00WL\x00");
-                chars.next();
-            }
-            Some('a') => {
-                result.push_str("\x00WS\x00");
-                chars.next();
-            }
-            Some('B') => {
-                result.push_str("\x00ML\x00");
-                chars.next();
-            }
-            Some('b') => {
-                result.push_str("\x00MS\x00");
-                chars.next();
-            }
-            // Any other specifier (or a trailing '%'): leave the '%' for
-            // chrono to interpret together with whatever follows.
-            _ => result.push('%'),
         }
     }
 
-    result
+    Ok(result)
 }
 
-pub fn format_localized_date<Tz>(date: DateTime<Tz>, format: &str, language: Language) -> String
-where
-    Tz: TimeZone,
-    Tz::Offset: Display,
-{
-    if language == Language::En {
-        return date.format(format).to_string();
-    }
+/// Renders `date` with a user-supplied strftime `format`, translating weekday
+/// and month names. Errors if the format is invalid.
+pub fn format_localized_date(
+    date: &ZonedDateTime,
+    format: &str,
+    language: Language,
+) -> Result<String> {
+    let format = prepare_date_format(format, language != Language::En)?;
+    let config = Config::new().custom(PosixCustom::new());
+    let mut rendered = String::new();
+    BrokenDownTime::from(date).format_with_config(&config, &format, &mut rendered)?;
 
-    let template = substitute_localizable_specifiers(format);
-
-    date.format(&template)
-        .to_string()
+    Ok(rendered
         .replace("\x00WL\x00", weekday_long(date.weekday(), language))
         .replace("\x00WS\x00", weekday_short(date.weekday(), language))
         .replace("\x00ML\x00", month_long(date.month(), language))
-        .replace("\x00MS\x00", month_short(date.month(), language))
+        .replace("\x00MS\x00", month_short(date.month(), language)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{format_localized_date, weekday_short, Language};
-    use chrono::{Local, TimeZone, Weekday};
+    use crate::clock::{Clock, FixedClock};
+    use crate::configs::validation::is_valid_date_format;
+    use jiff::{
+        civil::{self, Weekday},
+        tz::TimeZone,
+        ZonedDateTime,
+    };
     use strum::IntoEnumIterator;
+
+    fn test_date() -> ZonedDateTime {
+        civil::date(2025, 10, 25)
+            .at(12, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap()
+    }
 
     #[test]
     fn every_language_round_trips_through_its_config_code() {
@@ -986,7 +996,7 @@ mod tests {
 
     #[test]
     fn default_date_formats_render_grammatically() {
-        let date = Local.with_ymd_and_hms(2025, 10, 25, 12, 0, 0).unwrap();
+        let date = test_date();
         for (language, expected) in [
             (Language::En, "Saturday, 25 October"),
             (Language::De, "Samstag, 25. Oktober"),
@@ -997,7 +1007,7 @@ mod tests {
             (Language::Cs, "Sobota 25. října"),
         ] {
             assert_eq!(
-                format_localized_date(date, language.default_date_format(), language),
+                format_localized_date(&date, language.default_date_format(), language).unwrap(),
                 expected
             );
         }
@@ -1018,41 +1028,130 @@ mod tests {
 
     #[test]
     fn returns_localized_weekday_abbreviations() {
-        assert_eq!(weekday_short(Weekday::Mon, Language::Fr), "Lun");
-        assert_eq!(weekday_short(Weekday::Tue, Language::De), "Di");
-        assert_eq!(weekday_short(Weekday::Sun, Language::Ja), "日");
-        assert_eq!(weekday_short(Weekday::Sat, Language::Ru), "Сб");
+        assert_eq!(weekday_short(Weekday::Monday, Language::Fr), "Lun");
+        assert_eq!(weekday_short(Weekday::Tuesday, Language::De), "Di");
+        assert_eq!(weekday_short(Weekday::Sunday, Language::Ja), "日");
+        assert_eq!(weekday_short(Weekday::Saturday, Language::Ru), "Сб");
     }
 
     #[test]
     fn localizes_weekday_and_month_names_in_date_formats() {
-        let date = Local.with_ymd_and_hms(2025, 10, 25, 12, 0, 0).unwrap();
+        let date = test_date();
 
         assert_eq!(
-            format_localized_date(date, "%A, %d %B", Language::Fr),
+            format_localized_date(&date, "%A, %d %B", Language::Fr).unwrap(),
             "Samedi, 25 octobre"
         );
         assert_eq!(
-            format_localized_date(date, "%a, %-d %b", Language::De),
+            format_localized_date(&date, "%a, %-d %b", Language::De).unwrap(),
             "Sa, 25 Okt"
         );
         // Russian months take the genitive case after a day number.
         assert_eq!(
-            format_localized_date(date, "%A, %d %B", Language::Ru),
+            format_localized_date(&date, "%A, %d %B", Language::Ru).unwrap(),
             "Суббота, 25 октября"
         );
     }
 
     #[test]
     fn escaped_percent_before_a_specifier_letter_is_not_corrupted() {
-        // "%%A" is chrono's escape for a literal "%A", not the weekday
+        // "%%A" is strftime's escape for a literal "%A", not the weekday
         // specifier — a naive substring replace of "%A" would match inside
-        // it and corrupt the escape into an invalid format, which used to
-        // make chrono's formatter (and `.to_string()` on it) panic.
-        let date = Local.with_ymd_and_hms(2025, 10, 25, 12, 0, 0).unwrap();
+        // it.
+        let date = test_date();
         assert_eq!(
-            format_localized_date(date, "%%A, %d %B", Language::Fr),
+            format_localized_date(&date, "%%A, %d %B", Language::Fr).unwrap(),
             "%A, 25 octobre"
         );
+    }
+
+    /// Users keep their `date_format` across upgrades, so every specifier here
+    /// must stay valid and render the same.
+    #[test]
+    fn date_format_specifiers_are_stable() {
+        let date = FixedClock::from_rfc3339("2025-12-05T22:05:07Z")
+            .unwrap()
+            .now_local(&TimeZone::get("Australia/Melbourne").unwrap());
+        for (format, expected) in [
+            ("%a", "Sat"),
+            ("%b", "Dec"),
+            ("%c", "Sat Dec  6 09:05:07 2025"),
+            ("%d", "06"),
+            ("%e", " 6"),
+            ("%f", "000000000"),
+            ("%g", "25"),
+            ("%h", "Dec"),
+            ("%j", "340"),
+            ("%k", " 9"),
+            ("%l", " 9"),
+            ("%m", "12"),
+            ("%n", "\n"),
+            ("%p", "AM"),
+            ("%q", "4"),
+            ("%r", "09:05:07 AM"),
+            ("%s", "1764972307"),
+            ("%t", "\t"),
+            ("%u", "6"),
+            ("%v", " 6-Dec-2025"),
+            ("%w", "6"),
+            ("%x", "12/06/25"),
+            ("%y", "25"),
+            ("%z", "+1100"),
+            ("%A", "Saturday"),
+            ("%B", "December"),
+            ("%C", "20"),
+            ("%D", "12/06/25"),
+            ("%F", "2025-12-06"),
+            ("%G", "2025"),
+            ("%H", "09"),
+            ("%I", "09"),
+            ("%M", "05"),
+            ("%P", "am"),
+            ("%R", "09:05"),
+            ("%S", "07"),
+            ("%T", "09:05:07"),
+            ("%U", "48"),
+            ("%V", "49"),
+            ("%W", "48"),
+            ("%X", "09:05:07"),
+            ("%Y", "2025"),
+            ("%Z", "AEDT"),
+            ("%+", "2025-12-06T09:05:07+11:00"),
+            ("%%", "%"),
+            ("%:z", "+11:00"),
+            ("%::z", "+11:00:00"),
+            ("%:::z", "+11"),
+            ("%.f", ""),
+            ("%.3f", ".000"),
+            ("%3f", "000"),
+            ("%-d", "6"),
+            ("%_d", " 6"),
+            ("%0e", "06"),
+            ("%-m", "12"),
+            ("%_m", "12"),
+            ("%-H", "9"),
+            ("%-I", "9"),
+            ("%_H", " 9"),
+            ("%-j", "340"),
+            ("%-y", "25"),
+        ] {
+            // Bracketed because validation trims, and some specifiers render
+            // leading or trailing whitespace.
+            let format = format!("[{format}]");
+            assert!(is_valid_date_format(&format).is_ok(), "{format:?} rejected");
+            assert_eq!(
+                format_localized_date(&date, &format, Language::En).unwrap(),
+                format!("[{expected}]"),
+                "{format:?}"
+            );
+        }
+    }
+
+    /// Flags on name specifiers would bypass translation and print English.
+    #[test]
+    fn flagged_name_specifiers_are_rejected() {
+        for format in ["%^A", "%#a", "%-B", "%_b", "%3A", "%^h"] {
+            assert!(is_valid_date_format(format).is_err(), "{format:?} accepted");
+        }
     }
 }

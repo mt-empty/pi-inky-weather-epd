@@ -3,6 +3,7 @@
 //! Provides structured logging with visual indicators and clean formatting.
 
 use crate::clock::{Clock, SystemClock};
+use jiff::tz::TimeZone;
 use std::fmt::Display;
 use std::io::IsTerminal;
 use std::io::Write;
@@ -17,12 +18,12 @@ use std::sync::{Mutex, OnceLock};
 static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// Timezone used for log timestamps. Set once by [`init`]; UTC until then.
-static LOG_TZ: OnceLock<chrono_tz::Tz> = OnceLock::new();
+static LOG_TZ: OnceLock<TimeZone> = OnceLock::new();
 
 /// Configure the logger from the loaded settings. Call once at startup;
 /// later calls only affect the debug flag. Before `init`, debug messages
 /// are suppressed and timestamps are in UTC — safe defaults for tests.
-pub fn init(enable_debug_logs: bool, timezone: chrono_tz::Tz) {
+pub fn init(enable_debug_logs: bool, timezone: TimeZone) {
     DEBUG_ENABLED.store(enable_debug_logs, Ordering::Relaxed);
     let _ = LOG_TZ.set(timezone);
 }
@@ -57,10 +58,10 @@ fn get_clock() -> &'static (dyn Clock + Send + Sync) {
 
 /// Get a formatted timestamp for log messages
 fn timestamp() -> String {
-    let tz = LOG_TZ.get().copied().unwrap_or(chrono_tz::UTC);
+    let tz = LOG_TZ.get().cloned().unwrap_or(TimeZone::UTC);
     get_clock()
-        .now_local(tz)
-        .format("%Y-%m-%d %H:%M:%S%.3f")
+        .now_local(&tz)
+        .strftime("%Y-%m-%d %H:%M:%S%.3f")
         .to_string()
 }
 

@@ -215,7 +215,7 @@ key, its type, and its default value:
 | `[render_options]` | `temp_unit` | string | `"C"` | `"C"` or `"F"` |
 | `[render_options]` | `wind_speed_unit` | string | `"km/h"` | `"km/h"`, `"mph"`, or `"knots"` |
 | `[render_options]` | `language` | string | `"en"` | UI language: `en`, `fr`, `de`, `es`, `ja`, `ru`, `uk`, `it`, `pt`, `nl`, `pl`, `sv`, `nb` (`no` also accepted), `da`, `cs` |
-| `[render_options]` | `date_format` | string | per language (`"%A, %d %B"` for `en`) | [chrono strftime](https://docs.rs/chrono/latest/chrono/format/strftime/) format; ignored with a warning if too wide for the header in the chosen language |
+| `[render_options]` | `date_format` | string | per language (`"%A, %d %B"` for `en`) | [strftime](https://docs.rs/jiff/latest/jiff/fmt/strtime/#conversion-specifications) format; ignored with a warning if too wide for the header in the chosen language |
 | `[render_options]` | `use_moon_phase_instead_of_clear_night` | bool | `true` | Show moon phase icon instead of clear-night icon |
 | `[render_options]` | `x_axis_always_at_min` | bool | `true` | Keep x-axis at y=0 when temperature is below zero |
 | `[render_options]` | `use_gust_instead_of_wind` | bool | `false` | Display gust speed instead of sustained wind speed |

@@ -5,7 +5,7 @@ use std::{
     ops::Deref,
 };
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 use crate::configs::settings::TemperatureUnit;
@@ -54,9 +54,9 @@ pub struct Wind {
 
 // #[derive(Deserialize, Debug)]
 // pub struct HourlyMetadata {
-//     pub response_timestamp: DateTime<Utc>,
-//     pub issue_time: DateTime<Utc>,
-//     pub observation_time: Option<DateTime<Utc>>,
+//     pub response_timestamp: Timestamp,
+//     pub issue_time: Timestamp,
+//     pub observation_time: Option<Timestamp>,
 //     pub copyright: String,
 // }
 
@@ -82,16 +82,16 @@ pub struct Rain {
 // #[derive(Deserialize, Debug)]
 // pub struct UV {
 //     pub category: Option<String>,
-//     pub end_time: Option<DateTime<Utc>>,
+//     pub end_time: Option<Timestamp>,
 //     pub max_index: Option<u16>,
 //     #[serde(deserialize_with = "deserialize_optional_naive_date")]
-//     pub start_time: Option<DateTime<Utc>>,
+//     pub start_time: Option<Timestamp>,
 // }
 
 #[derive(Deserialize, Debug, Default, Copy, Clone)]
 pub struct Astronomical {
-    pub sunrise_time: Option<DateTime<Utc>>,
-    pub sunset_time: Option<DateTime<Utc>>,
+    pub sunrise_time: Option<Timestamp>,
+    pub sunset_time: Option<Timestamp>,
 }
 
 // #[derive(Deserialize, Debug)]
@@ -115,7 +115,7 @@ pub struct DailyEntry {
     pub rain: Option<Rain>,
     // pub uv: Option<UV>,
     pub astronomical: Option<Astronomical>,
-    pub date: Option<DateTime<Utc>>,
+    pub date: Option<Timestamp>,
     #[serde(deserialize_with = "de_temp_celsius_opt")]
     pub temp_max: Option<Temperature>,
     #[serde(deserialize_with = "de_temp_celsius_opt")]
@@ -131,9 +131,9 @@ pub struct DailyEntry {
 
 // #[derive(Deserialize, Debug)]
 // pub struct DailyMetadata {
-//     pub response_timestamp: DateTime<Utc>,
-//     pub issue_time: DateTime<Utc>,
-//     pub next_issue_time: DateTime<Utc>,
+//     pub response_timestamp: Timestamp,
+//     pub issue_time: Timestamp,
+//     pub next_issue_time: Timestamp,
 //     pub forecast_region: String,
 //     pub forecast_type: String,
 //     pub copyright: String,
@@ -151,10 +151,10 @@ pub struct HourlyForecast {
     pub relative_humidity: RelativeHumidity,
     pub uv: Option<HourlyUV>,
     // pub icon_descriptor: String,
-    // pub next_three_hourly_forecast_period: DateTime<Utc>,
-    pub time: DateTime<Utc>,
+    // pub next_three_hourly_forecast_period: Timestamp,
+    pub time: Timestamp,
     pub is_night: bool,
-    // pub next_forecast_period: DateTime<Utc>,
+    // pub next_forecast_period: Timestamp,
 }
 
 #[derive(Deserialize, Debug)]
@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(first.rain.amount.max, Some(1));
         assert_eq!(
             first.time,
-            "2025-10-25T11:00:00Z".parse::<DateTime<Utc>>().unwrap()
+            "2025-10-25T11:00:00Z".parse::<Timestamp>().unwrap()
         );
         assert!(first.is_night);
     }

@@ -3,8 +3,7 @@ use crate::errors::GeohashError;
 use crate::logger;
 use anyhow::Error;
 use anyhow::Result;
-use chrono::DateTime;
-use chrono::TimeZone;
+use jiff::{civil::Weekday, Timestamp, ToSpan, ZonedDateTime};
 use resvg::tiny_skia;
 use resvg::usvg;
 use std::fs;
@@ -379,20 +378,20 @@ pub fn measure_label_to_number_gap_dx(
 /// # Arguments
 ///
 /// * `data` - A slice of data items.
-/// * `start_date` - The start date as `DateTime<TZ>`.
-/// * `end_date` - The end date as `DateTime<TZ>`.
+/// * `start_date` - The start date as `Timestamp`.
+/// * `end_date` - The end date as `Timestamp`.
 /// * `get_value` - A function to extract the value from a data item.
 /// * `get_time` - A function to extract the time from a data item.
 ///
 /// # Returns
 ///
 /// * `V` - The total value between the specified dates.
-pub fn total_between_dates<T, V, TZ: TimeZone>(
+pub fn total_between_dates<T, V>(
     data: &[T],
-    start_date: &DateTime<TZ>,
-    end_date: &DateTime<TZ>,
+    start_date: &Timestamp,
+    end_date: &Timestamp,
     get_value: impl Fn(&T) -> V,
-    get_time: impl Fn(&T) -> DateTime<TZ>,
+    get_time: impl Fn(&T) -> Timestamp,
 ) -> V
 where
     V: std::iter::Sum + Default,
@@ -414,8 +413,8 @@ where
 /// # Arguments
 ///
 /// * `data` - A slice of data items.
-/// * `start_date` - The start date as `DateTime<TZ>`.
-/// * `end_date` - The end date as `DateTime<TZ>`, not inclusive.
+/// * `start_date` - The start date as `Timestamp`.
+/// * `end_date` - The end date as `Timestamp`, not inclusive.
 /// * `get_value` - A function to extract the value from a data item.
 /// * `get_time` - A function to extract the time from a data item.
 ///
@@ -424,12 +423,12 @@ where
 /// * `None` if no item falls in `[start_date, end_date)` — distinct from "the
 ///   maximum value present is zero" — so callers can render "no data"
 ///   instead of a misleading `0`.
-pub fn find_max_item_between_dates<T, V, TZ: TimeZone>(
+pub fn find_max_item_between_dates<T, V>(
     data: &[T],
-    start_date: &DateTime<TZ>,
-    end_date: &DateTime<TZ>,
+    start_date: &Timestamp,
+    end_date: &Timestamp,
     get_value: impl Fn(&T) -> V,
-    get_time: impl Fn(&T) -> DateTime<TZ>,
+    get_time: impl Fn(&T) -> Timestamp,
 ) -> Option<V>
 where
     V: PartialOrd + Copy,
@@ -452,11 +451,8 @@ where
 /// Weekday `days` calendar days after `from`, using calendar-day arithmetic
 /// (not a fixed 24h offset) so it stays correct across DST transitions where
 /// the local day is 23 or 25 hours long.
-pub fn weekday_after_days<TZ: TimeZone>(from: DateTime<TZ>, days: u64) -> chrono::Weekday {
-    use chrono::Datelike;
-    from.checked_add_days(chrono::Days::new(days))
-        .expect("adding a few days to the current date does not overflow chrono's range")
-        .weekday()
+pub fn weekday_after_days(from: &ZonedDateTime, days: i64) -> Weekday {
+    (from.date() + days.days()).weekday()
 }
 
 // Below code was adopted from Geohash crate
@@ -533,7 +529,6 @@ pub fn encode(lon_x: Longitude, lat_y: Latitude, len: usize) -> Result<String, G
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
 
     /// Renders the full production-shaped construct (stacked label + a
     /// following coloured tspan) with the `dx`s [`measure_stacked_label_dx`]
@@ -592,7 +587,7 @@ mod tests {
             format_localized_date, month_long, month_short, translate, weekday_long, weekday_short,
             Language, TranslationKey,
         };
-        use chrono::{TimeZone, Utc, Weekday};
+        use jiff::tz::TimeZone;
         use strum::IntoEnumIterator;
 
         let db = shared_font_db();
@@ -611,13 +606,13 @@ mod tests {
         let has_char = |c: char| faces.iter().any(|face| face.glyph_index(c).is_some());
 
         let weekdays = [
-            Weekday::Mon,
-            Weekday::Tue,
-            Weekday::Wed,
-            Weekday::Thu,
-            Weekday::Fri,
-            Weekday::Sat,
-            Weekday::Sun,
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
         ];
 
         for language in Language::iter() {
@@ -626,14 +621,18 @@ mod tests {
                 .collect();
             strings.extend(weekdays.iter().map(|&w| weekday_long(w, language)));
             strings.extend(weekdays.iter().map(|&w| weekday_short(w, language)));
-            strings.extend((1..=12u32).map(|m| month_long(m, language)));
-            strings.extend((1..=12u32).map(|m| month_short(m, language)));
+            strings.extend((1..=12i8).map(|m| month_long(m, language)));
+            strings.extend((1..=12i8).map(|m| month_short(m, language)));
             // Literal text in the default header format (e.g. ja's "日").
             let default_date = format_localized_date(
-                Utc.with_ymd_and_hms(2025, 10, 25, 12, 0, 0).unwrap(),
+                &"2025-10-25T12:00:00Z"
+                    .parse::<Timestamp>()
+                    .unwrap()
+                    .to_zoned_datetime(TimeZone::UTC),
                 language.default_date_format(),
                 language,
-            );
+            )
+            .unwrap();
             strings.push(&default_date);
 
             for s in strings {
@@ -738,7 +737,7 @@ mod tests {
     }
 
     struct Point {
-        time: DateTime<Utc>,
+        time: Timestamp,
         value: f64,
     }
 
@@ -801,13 +800,16 @@ mod tests {
 
     mod weekday_after_days_tests {
         use super::*;
-        use chrono::{TimeZone, Weekday};
-        use chrono_tz::America::New_York;
+
+        fn new_york(local: &str) -> ZonedDateTime {
+            let local: jiff::civil::DateTime = local.parse().unwrap();
+            local.in_tz("America/New_York").unwrap()
+        }
 
         #[test]
         fn regular_day_advances_by_the_requested_number_of_days() {
-            let from = New_York.with_ymd_and_hms(2025, 6, 10, 23, 30, 0).unwrap();
-            assert_eq!(weekday_after_days(from, 1), Weekday::Wed);
+            let from = new_york("2025-06-10T23:30");
+            assert_eq!(weekday_after_days(&from, 1), Weekday::Wednesday);
         }
 
         #[test]
@@ -816,8 +818,8 @@ mod tests {
             // day, which is 25h long; a fixed 24h duration offset would
             // land before the next local midnight and report Sunday
             // instead of Monday.
-            let from = New_York.with_ymd_and_hms(2025, 11, 2, 0, 0, 0).unwrap();
-            assert_eq!(weekday_after_days(from, 1), Weekday::Mon);
+            let from = new_york("2025-11-02T00:00");
+            assert_eq!(weekday_after_days(&from, 1), Weekday::Monday);
         }
 
         #[test]
@@ -825,8 +827,8 @@ mod tests {
             // 2025-03-08 23:30 EST is ~1h before US spring-forward DST
             // start; the local day is only 23h long, so a fixed 24h
             // duration offset would land on Monday instead of Sunday.
-            let from = New_York.with_ymd_and_hms(2025, 3, 8, 23, 30, 0).unwrap();
-            assert_eq!(weekday_after_days(from, 1), Weekday::Sun);
+            let from = new_york("2025-03-08T23:30");
+            assert_eq!(weekday_after_days(&from, 1), Weekday::Sunday);
         }
     }
 

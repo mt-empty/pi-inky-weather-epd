@@ -96,7 +96,10 @@ fn render_dashboard_template(
 /// Converts the given SVG file directly to PNG using the configured output path.
 /// Useful when the SVG has already been generated and only the PNG conversion is needed.
 pub fn render_svg_to_png(settings: &DashboardSettings, svg_path: &Path) -> Result<(), Error> {
-    logger::init(settings.dev.enable_debug_logs, settings.misc.timezone);
+    logger::init(
+        settings.dev.enable_debug_logs,
+        settings.misc.timezone.clone(),
+    );
     let current_dir = std::env::current_dir()?;
 
     logger::section("Render SVG → PNG");
@@ -171,7 +174,10 @@ pub fn generate_weather_dashboard_injection(
     clock: &dyn Clock,
     output_svg_name: &Path,
 ) -> Result<(), Error> {
-    logger::init(settings.dev.enable_debug_logs, settings.misc.timezone);
+    logger::init(
+        settings.dev.enable_debug_logs,
+        settings.misc.timezone.clone(),
+    );
     let current_dir = std::env::current_dir()?;
     let mut context_builder = ContextBuilder::new(settings, clock);
     let input_template_name = &settings.misc.template_path;

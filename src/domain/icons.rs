@@ -242,7 +242,7 @@ mod tests {
     use crate::configs::settings::DashboardSettings;
     use crate::domain::models::Temperature;
     use crate::weather::icons::placeholder_today;
-    use chrono::{NaiveDate, Utc};
+    use jiff::{civil::date, Timestamp};
 
     mod cloud_cover {
         use super::*;
@@ -253,7 +253,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // High cloud cover (80%) should produce overcast icon even with low precip chance (10%)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(18.0),
                 apparent_temperature: Temperature::celsius(16.0),
                 wind: Wind::new(10, 15),
@@ -274,7 +274,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 25% cloud cover is upper limit of Clear range
             let forecast_25 = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(20.0),
                 apparent_temperature: Temperature::celsius(19.0),
                 wind: Wind::new(8, 12),
@@ -299,7 +299,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast_50 = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(18.0),
                 apparent_temperature: Temperature::celsius(17.0),
                 wind: Wind::new(10, 15),
@@ -324,7 +324,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast_75 = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(16.0),
                 apparent_temperature: Temperature::celsius(15.0),
                 wind: Wind::new(12, 20),
@@ -349,7 +349,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(20.0),
                 apparent_temperature: Temperature::celsius(19.0),
                 wind: Wind::new(10, 15),
@@ -374,7 +374,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // Clear skies (20% cloud) + drizzle should be bumped to PartlyCloudy
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(18.0),
                 apparent_temperature: Temperature::celsius(17.0),
                 wind: Wind::new(8, 12),
@@ -395,7 +395,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // Clear skies (20% cloud) + heavy rain should be bumped to Overcast
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(16.0),
                 apparent_temperature: Temperature::celsius(15.0),
                 wind: Wind::new(15, 25),
@@ -416,7 +416,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // PartlyCloudy (40% cloud) + heavy rain should be bumped to Overcast
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(16.0),
                 apparent_temperature: Temperature::celsius(14.0),
                 wind: Wind::new(18, 30),
@@ -438,7 +438,7 @@ mod tests {
             // Low precip chance + drizzle amount; median of 0-5mm = 2.5mm which
             // is in the None range (0-2.0), so no override is needed.
             let forecast = DailyForecast {
-                date: Some(chrono::Local::now().date_naive()),
+                date: Some(date(2025, 1, 1)),
                 temp_max: Some(Temperature::celsius(25.0)),
                 temp_min: Some(Temperature::celsius(15.0)),
                 precipitation: Some(Precipitation::new(Some(15), Some(0), Some(5))),
@@ -459,7 +459,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(18.0),
                 apparent_temperature: Temperature::celsius(16.0),
                 wind: Wind::new(12, 20),
@@ -479,7 +479,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(16.0),
                 apparent_temperature: Temperature::celsius(14.0),
                 wind: Wind::new(15, 25),
@@ -499,7 +499,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(12.0),
                 apparent_temperature: Temperature::celsius(10.0),
                 wind: Wind::new(20, 35),
@@ -519,7 +519,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = DailyForecast {
-                date: Some(chrono::Local::now().date_naive()),
+                date: Some(date(2025, 1, 1)),
                 temp_max: Some(Temperature::celsius(28.0)),
                 temp_min: Some(Temperature::celsius(18.0)),
                 precipitation: Some(Precipitation::new(Some(0), Some(0), Some(0))),
@@ -536,7 +536,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(20.0),
                 apparent_temperature: Temperature::celsius(19.0),
                 wind: Wind::new(8, 12),
@@ -556,7 +556,7 @@ mod tests {
             let settings = DashboardSettings::load_test_config().unwrap();
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(20.0),
                 apparent_temperature: Temperature::celsius(19.0),
                 wind: Wind::new(8, 12),
@@ -581,7 +581,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 14.3cm snow × 1.43 ≈ 20.4mm water, total ~10mm = 204% (well above threshold)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-2.0),
                 apparent_temperature: Temperature::celsius(-5.0),
                 wind: Wind::new(10, 15),
@@ -607,7 +607,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 4.3cm -> 6.14mm water > 6.0mm (60% of 10mm median) -> 61.4% snow
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(0.0),
                 apparent_temperature: Temperature::celsius(-2.0),
                 wind: Wind::new(8, 12),
@@ -633,7 +633,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 3.0cm × 10/7 ≈ 4.29mm water / 10mm total = 42.9% (below 60%)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(2.0),
                 apparent_temperature: Temperature::celsius(0.0),
                 wind: Wind::new(12, 18),
@@ -659,7 +659,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // Snow with clear skies should bump to partly-cloudy
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-3.0),
                 apparent_temperature: Temperature::celsius(-6.0),
                 wind: Wind::new(5, 8),
@@ -685,7 +685,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 0.2cm × 10/7 ≈ 0.29mm water — below the 1.4mm threshold
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-1.0),
                 apparent_temperature: Temperature::celsius(-3.0),
                 wind: Wind::new(3, 5),
@@ -711,7 +711,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 2.0cm × 10/7 ≈ 2.86mm water / 10mm total = 28.6% (below 60%)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(3.0),
                 apparent_temperature: Temperature::celsius(1.0),
                 wind: Wind::new(10, 15),
@@ -737,7 +737,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 10cm × 1.43 ≈ 14.3mm water, total ~8mm = 179% (well above threshold)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-5.0),
                 apparent_temperature: Temperature::celsius(-8.0),
                 wind: Wind::new(6, 10),
@@ -763,7 +763,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 11.5cm × 1.43 ≈ 16.4mm water, total ~9mm = 183% (well above threshold)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-4.0),
                 apparent_temperature: Temperature::celsius(-7.0),
                 wind: Wind::new(12, 18),
@@ -789,7 +789,7 @@ mod tests {
             let ctx = IconContext::from_settings(&settings, placeholder_today());
             // 20cm × 1.43 ≈ 28.6mm water, total ~15mm = 190% (well above threshold)
             let forecast = HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(-10.0),
                 apparent_temperature: Temperature::celsius(-15.0),
                 wind: Wind::new(20, 35),
@@ -815,7 +815,7 @@ mod tests {
 
         fn clear_night_forecast() -> HourlyForecast {
             HourlyForecast {
-                time: Utc::now(),
+                time: Timestamp::now(),
                 temperature: Temperature::celsius(10.0),
                 apparent_temperature: Temperature::celsius(9.0),
                 wind: Wind::new(5, 8),
@@ -842,7 +842,7 @@ mod tests {
             settings
                 .render_options
                 .use_moon_phase_instead_of_clear_night = true;
-            let today = NaiveDate::from_ymd_opt(2024, 6, 15).unwrap();
+            let today = date(2024, 6, 15);
             let ctx = IconContext::from_settings(&settings, today);
 
             let icon = clear_night_forecast().icon_name(&ctx);

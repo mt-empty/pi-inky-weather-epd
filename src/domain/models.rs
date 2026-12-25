@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use jiff::{civil, Timestamp};
 use std::{
     fmt::{self, Display},
     ops::Deref,
@@ -239,19 +239,19 @@ impl Precipitation {
 }
 
 /// Domain model for astronomical data
-/// Sunrise/sunset times are stored as NaiveDateTime (timezone-agnostic wall-clock times)
+/// Sunrise/sunset times are stored as civil::DateTime (timezone-agnostic wall-clock times)
 /// since they represent the actual clock time at the location, not a UTC timestamp
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Astronomical {
-    pub sunrise_time: Option<NaiveDateTime>,
-    pub sunset_time: Option<NaiveDateTime>,
+    pub sunrise_time: Option<civil::DateTime>,
+    pub sunset_time: Option<civil::DateTime>,
 }
 
 /// Domain model for hourly weather forecast
 /// This is what the application works with, independent of any API
 #[derive(Debug, Clone)]
 pub struct HourlyForecast {
-    pub time: DateTime<Utc>,
+    pub time: Timestamp,
     pub temperature: Temperature,
     pub apparent_temperature: Temperature,
     pub wind: Wind,
@@ -269,7 +269,7 @@ pub struct HourlyForecast {
 #[derive(Debug, Clone)]
 pub struct DailyForecast {
     /// Calendar date (timezone-agnostic) representing the forecast day
-    pub date: Option<NaiveDate>,
+    pub date: Option<civil::Date>,
     pub temp_max: Option<Temperature>,
     pub temp_min: Option<Temperature>,
     pub precipitation: Option<Precipitation>,
@@ -318,19 +318,23 @@ impl DailyForecast {
         settings: &crate::configs::settings::DashboardSettings,
     ) -> Self {
         let unit = settings.render_options.temp_unit;
-        let tz = settings.misc.timezone;
+        let tz = &settings.misc.timezone;
         DailyForecast {
             // BOM returns UTC timestamps - convert to local timezone to extract calendar date
-            date: bom.date.map(|dt| dt.with_timezone(&tz).date_naive()),
+            date: bom.date.map(|dt| dt.to_zoned_datetime(tz.clone()).date()),
             temp_max: bom.temp_max.map(|t| Temperature::from(t).to_unit(unit)),
             temp_min: bom.temp_min.map(|t| Temperature::from(t).to_unit(unit)),
             precipitation: bom
                 .rain
                 .map(|r| Precipitation::new(r.chance, r.amount.min, r.amount.max)),
             astronomical: bom.astronomical.map(|a| Astronomical {
-                // BOM returns UTC times, convert to local NaiveDateTime for display
-                sunrise_time: a.sunrise_time.map(|dt| dt.with_timezone(&tz).naive_local()),
-                sunset_time: a.sunset_time.map(|dt| dt.with_timezone(&tz).naive_local()),
+                // BOM returns UTC times, convert to local civil::DateTime for display
+                sunrise_time: a
+                    .sunrise_time
+                    .map(|dt| dt.to_zoned_datetime(tz.clone()).datetime()),
+                sunset_time: a
+                    .sunset_time
+                    .map(|dt| dt.to_zoned_datetime(tz.clone()).datetime()),
             }),
             cloud_cover: None,  // BOM API doesn't provide cloud cover data
             weather_code: None, // BOM API doesn't provide WMO weather codes
@@ -557,11 +561,11 @@ mod tests {
         };
 
         /// A timestamp strategy bounded to roughly year 1900-3000 in Unix
-        /// seconds — comfortably inside chrono's representable range, so
-        /// `DateTime::from_timestamp` is always `Some`.
-        fn any_datetime() -> impl Strategy<Value = DateTime<Utc>> {
+        /// seconds — comfortably inside jiff's representable range, so
+        /// `Timestamp::from_second` is always `Ok`.
+        fn any_datetime() -> impl Strategy<Value = Timestamp> {
             (-2_208_988_800i64..32_503_680_000i64)
-                .prop_map(|secs| DateTime::from_timestamp(secs, 0).unwrap())
+                .prop_map(|secs| Timestamp::from_second(secs).unwrap())
         }
 
         fn any_bom_temperature() -> impl Strategy<Value = BomTemperature> {
@@ -1090,18 +1094,19 @@ mod tests {
         use crate::apis::open_meteo::models::{
             Daily, Hourly, OpenMeteoDailyResponse, OpenMeteoHourlyResponse,
         };
+        use jiff::tz::TimeZone;
 
-        fn any_datetime() -> impl Strategy<Value = DateTime<Utc>> {
+        fn any_datetime() -> impl Strategy<Value = Timestamp> {
             (-2_208_988_800i64..32_503_680_000i64)
-                .prop_map(|secs| DateTime::from_timestamp(secs, 0).unwrap())
+                .prop_map(|secs| Timestamp::from_second(secs).unwrap())
         }
 
-        fn any_naive_date() -> impl Strategy<Value = NaiveDate> {
-            any_datetime().prop_map(|dt| dt.date_naive())
+        fn any_naive_date() -> impl Strategy<Value = civil::Date> {
+            any_datetime().prop_map(|dt| dt.to_zoned_datetime(TimeZone::UTC).date())
         }
 
-        fn any_naive_datetime() -> impl Strategy<Value = NaiveDateTime> {
-            any_datetime().prop_map(|dt| dt.naive_utc())
+        fn any_naive_datetime() -> impl Strategy<Value = civil::DateTime> {
+            any_datetime().prop_map(|dt| dt.to_zoned_datetime(TimeZone::UTC).datetime())
         }
 
         prop_compose! {
@@ -1193,7 +1198,6 @@ mod tests {
     mod daylight_saving {
         use super::*;
         use crate::apis::open_meteo::models::OpenMeteoHourlyResponse;
-        use chrono::{Datelike, Timelike};
 
         /// BOM returns UTC times; verify the 1-hour gap at spring forward
         /// (2 AM doesn't exist) on Oct 5, 2025.
@@ -1229,7 +1233,9 @@ mod tests {
                 let bom_forecast: BomHourlyForecast =
                     serde_json::from_str(&json).expect("inline fixture should deserialize");
                 let domain_forecast = HourlyForecast::from_bom(bom_forecast, &settings);
-                let local_time = domain_forecast.time.with_timezone(&settings.misc.timezone);
+                let local_time = domain_forecast
+                    .time
+                    .to_zoned_datetime(settings.misc.timezone.clone());
 
                 assert_eq!(local_time.hour(), expected_hour, "{description}");
                 assert_eq!(local_time.day(), expected_day, "{description}");
@@ -1298,15 +1304,21 @@ mod tests {
 
             for (index, expected_hour, expected_day, description) in test_cases {
                 let forecast = &domain_forecasts[index];
-                let local_time = forecast.time.with_timezone(&settings.misc.timezone);
+                let local_time = forecast
+                    .time
+                    .to_zoned_datetime(settings.misc.timezone.clone());
                 assert_eq!(local_time.hour(), expected_hour, "{description}");
                 assert_eq!(local_time.day(), expected_day, "{description}");
             }
 
             // Sequence should be 1, 2, 2, 3 — 2 AM happens twice during fall back.
-            let local_hours: Vec<u32> = domain_forecasts
+            let local_hours: Vec<i8> = domain_forecasts
                 .iter()
-                .map(|f| f.time.with_timezone(&settings.misc.timezone).hour())
+                .map(|f| {
+                    f.time
+                        .to_zoned_datetime(settings.misc.timezone.clone())
+                        .hour()
+                })
                 .collect();
             assert_eq!(local_hours, vec![1, 2, 2, 3]);
         }

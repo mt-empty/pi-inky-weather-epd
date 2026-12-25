@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use jiff::civil;
 use strum_macros::Display;
 
 // Determine the moon phase icon based on the moon age
@@ -22,7 +22,7 @@ pub enum MoonPhaseIconName {
     WaningCrescent,
 }
 
-pub fn moon_phase_icon_name(today: chrono::NaiveDate) -> MoonPhaseIconName {
+pub fn moon_phase_icon_name(today: civil::Date) -> MoonPhaseIconName {
     let year = today.year();
     let month = today.month();
     let day = today.day();
@@ -51,11 +51,12 @@ pub fn moon_phase_icon_name(today: chrono::NaiveDate) -> MoonPhaseIconName {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil::date;
 
     #[test]
     fn moon_phase_changes_across_half_a_lunar_cycle() {
-        let early = chrono::NaiveDate::from_ymd_opt(2024, 6, 1).unwrap();
-        let half_cycle_later = chrono::NaiveDate::from_ymd_opt(2024, 6, 16).unwrap();
+        let early = date(2024, 6, 1);
+        let half_cycle_later = date(2024, 6, 16);
         assert_ne!(
             moon_phase_icon_name(early).to_string(),
             moon_phase_icon_name(half_cycle_later).to_string()

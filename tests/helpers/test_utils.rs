@@ -1,5 +1,6 @@
 //! Common test utilities for snapshot and integration tests
 
+use jiff::tz::TimeZone;
 use pi_inky_weather_epd::configs::settings::{DashboardSettings, Providers};
 use std::ops::{Deref, DerefMut};
 use tempfile::TempDir;
@@ -63,7 +64,7 @@ pub fn open_meteo_settings(mock_base_url: &str) -> TestSettings {
 /// Like [`open_meteo_settings`], but rendering in the given display timezone
 /// instead of the test default (Australia/Melbourne).
 #[allow(dead_code)] // Used by provider-specific test files
-pub fn open_meteo_settings_in_tz(mock_base_url: &str, timezone: chrono_tz::Tz) -> TestSettings {
+pub fn open_meteo_settings_in_tz(mock_base_url: &str, timezone: TimeZone) -> TestSettings {
     let base_url = Url::parse(mock_base_url).expect("invalid mock server URL");
     test_settings(|settings| {
         settings.api.provider = Providers::OpenMeteo;

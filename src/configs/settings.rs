@@ -1,5 +1,6 @@
 use super::validation::*;
 use crate::i18n::Language;
+use jiff::tz::TimeZone;
 use nutype::nutype;
 use serde::Deserialize;
 use std::{env, fmt, path::PathBuf};
@@ -164,19 +165,28 @@ pub struct Colours {
     pub snow_colour: Colour,
 }
 
+/// Accepts IANA names only. jiff's own serde helper also accepts POSIX strings,
+/// where the sign is reversed: `UTC+10` means ten hours behind UTC.
+fn deserialize_timezone<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<TimeZone, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    TimeZone::get(&name).map_err(serde::de::Error::custom)
+}
+
 /// Detects the system timezone, falling back to UTC and logging a warning
 /// distinguishing *why* detection failed — otherwise a misconfigured device
 /// silently renders every time in UTC with no indication in its logs.
-fn system_timezone() -> chrono_tz::Tz {
+fn system_timezone() -> TimeZone {
     match iana_time_zone::get_timezone() {
-        Ok(name) => match name.parse() {
+        Ok(name) => match TimeZone::get(&name) {
             Ok(tz) => tz,
             Err(_) => {
                 crate::logger::warning(format!(
                     "detected system timezone '{name}' is not a recognized IANA identifier; \
                      falling back to UTC. Set `misc.timezone` in config to override."
                 ));
-                chrono_tz::UTC
+                TimeZone::UTC
             }
         },
         Err(e) => {
@@ -184,7 +194,7 @@ fn system_timezone() -> chrono_tz::Tz {
                 "could not detect system timezone ({e}); falling back to UTC. \
                  Set `misc.timezone` in config to override."
             ));
-            chrono_tz::UTC
+            TimeZone::UTC
         }
     }
 }
@@ -196,8 +206,8 @@ pub struct Misc {
     /// When absent from config, the system timezone is detected once at load
     /// time (UTC as a last resort), so the rest of the code always sees a
     /// concrete timezone.
-    #[serde(default = "system_timezone")]
-    pub timezone: chrono_tz::Tz,
+    #[serde(default = "system_timezone", deserialize_with = "deserialize_timezone")]
+    pub timezone: TimeZone,
     pub weather_data_cache_path: PathBuf,
     pub template_path: PathBuf,
     pub generated_svg_name: PathBuf,
@@ -669,6 +679,52 @@ date_format = "%A, %-d %B %Y""#
                 .build()
                 .unwrap();
             assert!(DashboardSettings::deserialize_and_validate(config).is_err());
+        }
+    }
+
+    mod timezone {
+        use super::super::DashboardSettings;
+        use anyhow::Result;
+        use config::{Config, File, FileFormat};
+
+        fn load_with_timezone(name: &str) -> Result<DashboardSettings> {
+            let config = Config::builder()
+                .add_source(File::with_name("config/default"))
+                .add_source(File::from_str(
+                    &format!("[misc]\ntimezone = {name:?}"),
+                    FileFormat::Toml,
+                ))
+                .build()?;
+            Ok(DashboardSettings::deserialize_and_validate(config)?)
+        }
+
+        /// Some distributions drop these aliases from their tzdata package, but
+        /// existing configs may still use them.
+        #[test]
+        fn legacy_names_still_load() {
+            for name in [
+                "US/Eastern",
+                "Canada/Pacific",
+                "Asia/Calcutta",
+                "EST5EDT",
+                "UTC",
+                "Australia/Melbourne",
+            ] {
+                assert!(load_with_timezone(name).is_ok(), "{name} rejected");
+            }
+        }
+
+        #[test]
+        fn unknown_name_is_a_config_error() {
+            assert!(load_with_timezone("Not/AZone").is_err());
+        }
+
+        /// As POSIX strings these are valid but mean the opposite sign.
+        #[test]
+        fn posix_style_offsets_are_a_config_error() {
+            for name in ["UTC+10", "GMT-5", "AEST+10"] {
+                assert!(load_with_timezone(name).is_err(), "{name} accepted");
+            }
         }
     }
 

@@ -24,7 +24,10 @@ pub use crate::weather_dashboard::render_svg_to_png;
 pub use clock::{Clock, FixedClock, SystemClock};
 
 pub fn run_weather_dashboard(settings: &DashboardSettings) -> Result<(), anyhow::Error> {
-    logger::init(settings.dev.enable_debug_logs, settings.misc.timezone);
+    logger::init(
+        settings.dev.enable_debug_logs,
+        settings.misc.timezone.clone(),
+    );
     logger::init_file_log();
     logger::app_start("Pi Inky Weather Display", env!("CARGO_PKG_VERSION"));
     settings.print_config();
@@ -46,7 +49,10 @@ pub fn run_weather_dashboard_with_clock(
     settings: &DashboardSettings,
     clock: &dyn Clock,
 ) -> Result<(), anyhow::Error> {
-    logger::init(settings.dev.enable_debug_logs, settings.misc.timezone);
+    logger::init(
+        settings.dev.enable_debug_logs,
+        settings.misc.timezone.clone(),
+    );
     logger::init_file_log();
     logger::app_start("Pi Inky Weather Display", env!("CARGO_PKG_VERSION"));
     settings.print_config();

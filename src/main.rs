@@ -18,22 +18,18 @@ fn load_settings() -> DashboardSettings {
 #[cfg(feature = "cli")]
 mod cli {
     use anyhow::Result;
-    use chrono::{DateTime, Utc};
     use clap::{Parser, Subcommand};
+    use jiff::Timestamp;
     use pi_inky_weather_epd::{
         clock::FixedClock, render_svg_to_png, run_weather_dashboard,
         run_weather_dashboard_with_clock,
     };
     use std::path::PathBuf;
 
-    fn parse_rfc3339(s: &str) -> Result<DateTime<Utc>, String> {
-        DateTime::parse_from_rfc3339(s)
-            .map(|dt| dt.with_timezone(&Utc))
-            .map_err(|e| {
-                format!(
-                    "Invalid RFC3339 timestamp: {e}. Expected format like '2025-12-26T09:00:00Z'"
-                )
-            })
+    fn parse_rfc3339(s: &str) -> Result<Timestamp, String> {
+        s.parse().map_err(|e: jiff::Error| {
+            format!("Invalid RFC3339 timestamp: {e}. Expected format like '2025-12-26T09:00:00Z'")
+        })
     }
 
     #[derive(Subcommand, Debug)]
@@ -43,7 +39,7 @@ mod cli {
         Simulate {
             /// Fixed timestamp in RFC3339 format (e.g., "2025-12-26T09:00:00Z")
             #[arg(value_name = "TIMESTAMP", value_parser = parse_rfc3339)]
-            timestamp: DateTime<Utc>,
+            timestamp: Timestamp,
         },
         /// Convert an existing SVG file directly to PNG without fetching or re-rendering.
         RenderSvg {
@@ -89,13 +85,13 @@ mod cli {
         #[test]
         fn valid_rfc3339_parses_to_utc() {
             let dt = parse_rfc3339("2025-12-26T09:00:00Z").unwrap();
-            assert_eq!(dt.to_rfc3339(), "2025-12-26T09:00:00+00:00");
+            assert_eq!(dt.to_string(), "2025-12-26T09:00:00Z");
         }
 
         #[test]
         fn offset_timestamp_converts_to_utc() {
             let dt = parse_rfc3339("2025-12-26T09:00:00+05:00").unwrap();
-            assert_eq!(dt.to_rfc3339(), "2025-12-26T04:00:00+00:00");
+            assert_eq!(dt.to_string(), "2025-12-26T04:00:00Z");
         }
 
         #[test]
