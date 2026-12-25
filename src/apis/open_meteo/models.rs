@@ -1,4 +1,8 @@
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use jiff::{
+    civil,
+    tz::{AmbiguousOffset, TimeZone},
+    Timestamp,
+};
 use serde::{self, Deserialize, Deserializer};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -43,7 +47,7 @@ pub struct OpenMeteoDailyResponse {
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentUnits {
-    // pub time: DateTime<Utc>,
+    // pub time: Timestamp,
     pub interval: String,
     #[serde(rename = "is_day")]
     pub is_day: String,
@@ -53,7 +57,7 @@ pub struct CurrentUnits {
 #[serde(rename_all = "camelCase")]
 pub struct Current {
     #[serde(deserialize_with = "deserialize_short_datetime")]
-    pub time: DateTime<Utc>,
+    pub time: Timestamp,
     // pub interval: i64,
     #[serde(rename = "is_day")]
     pub is_day: u16,
@@ -62,7 +66,7 @@ pub struct Current {
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HourlyUnits {
-    // pub time: DateTime<Utc>,
+    // pub time: Timestamp,
     #[serde(rename = "temperature_2m")]
     pub temperature_2m: String,
     #[serde(rename = "apparent_temperature")]
@@ -91,7 +95,7 @@ pub struct HourlyUnits {
 #[serde(rename_all = "camelCase")]
 pub struct Hourly {
     #[serde(deserialize_with = "deserialize_vec_short_datetime")]
-    pub time: Vec<DateTime<Utc>>,
+    pub time: Vec<Timestamp>,
     #[serde(rename = "temperature_2m")]
     pub temperature_2m: Vec<f32>,
     #[serde(rename = "apparent_temperature")]
@@ -124,7 +128,7 @@ pub struct Hourly {
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DailyUnits {
-    // pub time: DateTime<Utc>,
+    // pub time: Timestamp,
     // pub sunrise: String,
     // pub sunset: String,
     #[serde(rename = "temperature_2m_max")]
@@ -147,16 +151,16 @@ pub struct DailyUnits {
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Daily {
-    pub time: Vec<NaiveDate>,
-    /// Sunrise times as NaiveDateTime, in the forecast location's timezone
+    pub time: Vec<civil::Date>,
+    /// Sunrise times as civil::DateTime, in the forecast location's timezone
     /// (requested via `timezone=auto`) — see `OpenMeteoDailyResponse::timezone`
     /// and `into_domain`, which converts these to the display timezone.
     #[serde(deserialize_with = "deserialize_vec_naive_datetime")]
-    pub sunrise: Vec<NaiveDateTime>,
-    /// Sunset times as NaiveDateTime, in the forecast location's timezone —
+    pub sunrise: Vec<civil::DateTime>,
+    /// Sunset times as civil::DateTime, in the forecast location's timezone —
     /// see the note on `sunrise`.
     #[serde(deserialize_with = "deserialize_vec_naive_datetime")]
-    pub sunset: Vec<NaiveDateTime>,
+    pub sunset: Vec<civil::DateTime>,
     #[serde(rename = "temperature_2m_max")]
     pub temperature_2m_max: Vec<f32>,
     #[serde(rename = "temperature_2m_min")]
@@ -260,13 +264,11 @@ impl OpenMeteoHourlyResponse {
 /// in a DST gap that doesn't exist in that timezone; sunrise/sunset times
 /// essentially never land in a DST transition gap in practice.
 fn convert_location_local_to_display(
-    naive: NaiveDateTime,
+    naive: civil::DateTime,
     location_tz_name: &str,
-    display_tz: chrono_tz::Tz,
-) -> NaiveDateTime {
-    use chrono::TimeZone;
-
-    let Ok(location_tz) = location_tz_name.parse::<chrono_tz::Tz>() else {
+    display_tz: &TimeZone,
+) -> civil::DateTime {
+    let Ok(location_tz) = TimeZone::get(location_tz_name) else {
         crate::logger::warning(format!(
             "Open-Meteo returned unrecognized timezone '{location_tz_name}'; \
              using sunrise/sunset time unconverted"
@@ -274,17 +276,18 @@ fn convert_location_local_to_display(
         return naive;
     };
 
-    match location_tz.from_local_datetime(&naive) {
-        chrono::LocalResult::Single(dt) => dt.with_timezone(&display_tz).naive_local(),
-        chrono::LocalResult::Ambiguous(dt, _) => dt.with_timezone(&display_tz).naive_local(),
-        chrono::LocalResult::None => {
-            crate::logger::warning(format!(
-                "Sunrise/sunset time {naive} does not exist in timezone \
-                 '{location_tz_name}' (DST gap); using unconverted"
-            ));
-            naive
-        }
+    let ambiguous = location_tz.to_ambiguous_zoned_datetime(naive);
+    if matches!(ambiguous.offset(), AmbiguousOffset::Gap { .. }) {
+        crate::logger::warning(format!(
+            "Sunrise/sunset time {naive} does not exist in timezone \
+             '{location_tz_name}' (DST gap); using unconverted"
+        ));
+        return naive;
     }
+    // For a time that occurs twice, this picks the first occurrence.
+    ambiguous.compatible().map_or(naive, |time| {
+        time.with_time_zone(display_tz.clone()).datetime()
+    })
 }
 
 impl OpenMeteoDailyResponse {
@@ -352,14 +355,14 @@ impl OpenMeteoDailyResponse {
                         convert_location_local_to_display(
                             dt,
                             &response.timezone,
-                            settings.misc.timezone,
+                            &settings.misc.timezone,
                         )
                     });
                     let sunset = response.daily.sunset.get(i).copied().map(|dt| {
                         convert_location_local_to_display(
                             dt,
                             &response.timezone,
-                            settings.misc.timezone,
+                            &settings.misc.timezone,
                         )
                     });
 
@@ -385,7 +388,7 @@ impl OpenMeteoDailyResponse {
                     });
 
                 crate::domain::models::DailyForecast {
-                    // Use NaiveDate directly - API returns dates in user's local timezone
+                    // Use civil::Date directly - API returns dates in user's local timezone
                     // When timezone=America/New_York, "2025-12-28" = Dec 28 in NY time
                     // Daily aggregations (max/min) are computed over NY's 24-hour window
                     date: Some(*date),
@@ -405,57 +408,57 @@ impl OpenMeteoDailyResponse {
 // Custom deserializers for OpenMeteo date/time formats
 // ============================================================================
 
-/// Deserializes a vector of datetime strings to NaiveDateTime (no timezone)
+const SHORT_DATETIME_FORMAT: &str = "%Y-%m-%dT%H:%M";
+
+fn parse_short_datetime(s: &str) -> Result<civil::DateTime, jiff::Error> {
+    civil::DateTime::strptime(SHORT_DATETIME_FORMAT, s)
+}
+
+fn parse_short_datetime_utc(s: &str) -> Result<Timestamp, jiff::Error> {
+    Ok(parse_short_datetime(s)?
+        .to_zoned_datetime(TimeZone::UTC)?
+        .timestamp())
+}
+
+/// Deserializes a vector of datetime strings to civil::DateTime (no timezone)
 /// Used for sunrise/sunset times when timezone=auto, which returns local times
 pub fn deserialize_vec_naive_datetime<'de, D>(
     deserializer: D,
-) -> Result<Vec<NaiveDateTime>, D::Error>
+) -> Result<Vec<civil::DateTime>, D::Error>
 where
     D: Deserializer<'de>,
 {
     let raw_vec: Vec<String> = Deserialize::deserialize(deserializer)?;
     raw_vec
         .into_iter()
-        .map(|s| {
-            NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M").map_err(serde::de::Error::custom)
-        })
+        .map(|s| parse_short_datetime(&s).map_err(serde::de::Error::custom))
         .collect()
 }
 
 /// Deserializes datetime string for hourly data (always UTC)
-pub fn deserialize_short_datetime<'de, D>(deserializer: D) -> Result<DateTime<Utc>, D::Error>
+pub fn deserialize_short_datetime<'de, D>(deserializer: D) -> Result<Timestamp, D::Error>
 where
     D: Deserializer<'de>,
 {
     let s: String = Deserialize::deserialize(deserializer)?;
-    NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M")
-        .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc))
-        .map_err(serde::de::Error::custom)
+    parse_short_datetime_utc(&s).map_err(serde::de::Error::custom)
 }
 
-pub fn deserialize_vec_iso8601_loose<'de, D>(
-    deserializer: D,
-) -> Result<Vec<DateTime<Utc>>, D::Error>
+pub fn deserialize_vec_iso8601_loose<'de, D>(deserializer: D) -> Result<Vec<Timestamp>, D::Error>
 where
     D: Deserializer<'de>,
 {
     deserialize_vec_short_datetime(deserializer)
 }
 
-pub fn deserialize_vec_short_datetime<'de, D>(
-    deserializer: D,
-) -> Result<Vec<DateTime<Utc>>, D::Error>
+pub fn deserialize_vec_short_datetime<'de, D>(deserializer: D) -> Result<Vec<Timestamp>, D::Error>
 where
     D: Deserializer<'de>,
 {
     let raw_vec: Vec<String> = Deserialize::deserialize(deserializer)?;
     raw_vec
         .into_iter()
-        .map(|s| {
-            NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M")
-                .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc))
-                .map_err(serde::de::Error::custom)
-        })
+        .map(|s| parse_short_datetime_utc(&s).map_err(serde::de::Error::custom))
         .collect()
 }
 
@@ -751,7 +754,7 @@ mod tests {
     /// Verifies date-to-day-name conversion works correctly for the daily response
     #[test]
     fn daily_dates_deserialize_correctly() {
-        use chrono::{Datelike, Weekday};
+        use jiff::civil::Weekday;
 
         let json = r#"{
             "latitude":-37.75,
@@ -771,19 +774,19 @@ mod tests {
 
         // October 25, 2025 is a Saturday
         let expected_days = [
-            (Weekday::Sat, "2025-10-25"),
-            (Weekday::Sun, "2025-10-26"),
-            (Weekday::Mon, "2025-10-27"),
-            (Weekday::Tue, "2025-10-28"),
-            (Weekday::Wed, "2025-10-29"),
-            (Weekday::Thu, "2025-10-30"),
-            (Weekday::Fri, "2025-10-31"),
+            (Weekday::Saturday, "2025-10-25"),
+            (Weekday::Sunday, "2025-10-26"),
+            (Weekday::Monday, "2025-10-27"),
+            (Weekday::Tuesday, "2025-10-28"),
+            (Weekday::Wednesday, "2025-10-29"),
+            (Weekday::Thursday, "2025-10-30"),
+            (Weekday::Friday, "2025-10-31"),
         ];
 
         assert_eq!(response.daily.time.len(), 7);
         for (i, (expected_weekday, expected_date_str)) in expected_days.iter().enumerate() {
             let date = response.daily.time[i];
-            assert_eq!(&date.format("%Y-%m-%d").to_string(), expected_date_str);
+            assert_eq!(&date.strftime("%Y-%m-%d").to_string(), expected_date_str);
             assert_eq!(&date.weekday(), expected_weekday);
         }
     }

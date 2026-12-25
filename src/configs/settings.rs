@@ -1,5 +1,6 @@
 use super::validation::*;
 use crate::i18n::Language;
+use jiff::tz::TimeZone;
 use nutype::nutype;
 use serde::Deserialize;
 use std::{env, fmt, path::PathBuf};
@@ -167,16 +168,16 @@ pub struct Colours {
 /// Detects the system timezone, falling back to UTC and logging a warning
 /// distinguishing *why* detection failed — otherwise a misconfigured device
 /// silently renders every time in UTC with no indication in its logs.
-fn system_timezone() -> chrono_tz::Tz {
+fn system_timezone() -> TimeZone {
     match iana_time_zone::get_timezone() {
-        Ok(name) => match name.parse() {
+        Ok(name) => match TimeZone::get(&name) {
             Ok(tz) => tz,
             Err(_) => {
                 crate::logger::warning(format!(
                     "detected system timezone '{name}' is not a recognized IANA identifier; \
                      falling back to UTC. Set `misc.timezone` in config to override."
                 ));
-                chrono_tz::UTC
+                TimeZone::UTC
             }
         },
         Err(e) => {
@@ -184,7 +185,7 @@ fn system_timezone() -> chrono_tz::Tz {
                 "could not detect system timezone ({e}); falling back to UTC. \
                  Set `misc.timezone` in config to override."
             ));
-            chrono_tz::UTC
+            TimeZone::UTC
         }
     }
 }
@@ -196,8 +197,8 @@ pub struct Misc {
     /// When absent from config, the system timezone is detected once at load
     /// time (UTC as a last resort), so the rest of the code always sees a
     /// concrete timezone.
-    #[serde(default = "system_timezone")]
-    pub timezone: chrono_tz::Tz,
+    #[serde(default = "system_timezone", with = "jiff::fmt::serde::tz::required")]
+    pub timezone: TimeZone,
     pub weather_data_cache_path: PathBuf,
     pub template_path: PathBuf,
     pub generated_svg_name: PathBuf,

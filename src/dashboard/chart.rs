@@ -8,7 +8,7 @@ use crate::{
     weather::icons::UVIndexIcon,
 };
 use anyhow::Error;
-use chrono::Weekday;
+use jiff::{civil::Weekday, tz::TimeZone};
 use std::fmt;
 use strum_macros::Display;
 
@@ -126,7 +126,7 @@ pub struct HourlyForecastGraph {
     /// against a dark background.
     pub background_colour: String,
     /// Display timezone for time-dependent labels (e.g. the "tomorrow" day name).
-    pub tz: chrono_tz::Tz,
+    pub tz: TimeZone,
     /// Display language for time-dependent labels (e.g. the "tomorrow" day name).
     pub language: Language,
     /// Clock convention for the x-axis hour labels (e.g. "3pm" vs "15:00").
@@ -162,7 +162,7 @@ impl Default for HourlyForecastGraph {
             x_axis_always_at_min: false,
             text_colour: "black".to_string(),
             background_colour: "white".to_string(),
-            tz: chrono_tz::UTC,
+            tz: TimeZone::UTC,
             language: Language::En,
             hour_format: HourFormat::Auto,
         }
@@ -770,7 +770,7 @@ impl HourlyForecastGraph {
     }
 
     fn draw_tomorrow_line(&self, x_coor: f32, clock: &dyn Clock) -> String {
-        let tomorrow_weekday = weekday_after_days(clock.now_local(self.tz), 1);
+        let tomorrow_weekday = weekday_after_days(&clock.now_local(&self.tz), 1);
 
         match tomorrow_label(self.language, tomorrow_weekday) {
             TomorrowLabel::Rotated(tomorrow_day_name) => format!(
@@ -1097,13 +1097,13 @@ mod tests {
         const PAD: f32 = 100.0;
 
         const WEEKDAYS: [Weekday; 7] = [
-            Weekday::Mon,
-            Weekday::Tue,
-            Weekday::Wed,
-            Weekday::Thu,
-            Weekday::Fri,
-            Weekday::Sat,
-            Weekday::Sun,
+            Weekday::Monday,
+            Weekday::Tuesday,
+            Weekday::Wednesday,
+            Weekday::Thursday,
+            Weekday::Friday,
+            Weekday::Saturday,
+            Weekday::Sunday,
         ];
 
         /// Ink rows of `label` drawn inside a chart-sized frame, relative to

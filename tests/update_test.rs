@@ -1,7 +1,7 @@
 mod helpers;
 
 use anyhow::Error;
-use chrono::{Duration, TimeZone, Utc};
+use jiff::{SignedDuration, Timestamp};
 use pi_inky_weather_epd::{
     update::{read_update_status_from_dir, write_update_status, UpdateService},
     FixedClock,
@@ -56,8 +56,8 @@ fn test_read_update_status_from_nonexistent_file() {
 
 const INTERVAL_DAYS: i64 = 7;
 
-fn write_last_checked(dir: &TempDir, days_ago: i64, now: chrono::DateTime<Utc>) {
-    let timestamp = (now - Duration::days(days_ago)).to_rfc3339();
+fn write_last_checked(dir: &TempDir, days_ago: i64, now: Timestamp) {
+    let timestamp = (now - SignedDuration::from_hours(24 * days_ago)).to_string();
     fs::write(dir.path().join("last_checked"), timestamp).unwrap();
 }
 
@@ -110,7 +110,7 @@ async fn test_first_run_checks_for_update_and_writes_last_checked() {
 
     let base_dir = temp_dir.path().to_path_buf();
     let server_uri = mock_server.uri();
-    let now = Utc.with_ymd_and_hms(2025, 6, 1, 12, 0, 0).unwrap();
+    let now = "2025-06-01T12:00:00Z".parse::<Timestamp>().unwrap();
 
     tokio::task::spawn_blocking(move || {
         let service = build_service(base_dir, server_uri, false);
@@ -141,7 +141,7 @@ async fn test_skips_http_when_interval_not_elapsed() {
     let temp_dir = TempDir::new().unwrap();
     let mock_server = MockServer::start().await;
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+    let now = "2025-06-10T12:00:00Z".parse::<Timestamp>().unwrap();
     write_last_checked(&temp_dir, 3, now); // 3 days elapsed < 7-day threshold
 
     let base_dir = temp_dir.path().to_path_buf();
@@ -171,7 +171,7 @@ async fn test_checks_when_interval_has_elapsed() {
     let mock_server = MockServer::start().await;
     mount_current_version_mock(&mock_server).await;
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+    let now = "2025-06-10T12:00:00Z".parse::<Timestamp>().unwrap();
     write_last_checked(&temp_dir, 10, now); // 10 days elapsed > 7-day threshold
 
     let base_dir = temp_dir.path().to_path_buf();
@@ -207,8 +207,8 @@ async fn test_last_checked_not_updated_on_failure() {
         .mount(&mock_server)
         .await;
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
-    let original_timestamp = (now - Duration::days(10)).to_rfc3339();
+    let now = "2025-06-10T12:00:00Z".parse::<Timestamp>().unwrap();
+    let original_timestamp = (now - SignedDuration::from_hours(240)).to_string();
     write_last_checked(&temp_dir, 10, now); // triggers a check
 
     let base_dir = temp_dir.path().to_path_buf();
@@ -256,6 +256,23 @@ fn test_reads_existing_last_checked_formats() {
     }
 }
 
+#[test]
+fn test_huge_update_interval_skips_the_check() {
+    let temp_dir = TempDir::new().unwrap();
+    fs::write(temp_dir.path().join("last_checked"), "2025-06-07T12:00:00Z").unwrap();
+    let unreachable = Url::parse("http://127.0.0.1:1").unwrap();
+    let service = UpdateService::new_for_testing(
+        temp_dir.path().to_path_buf(),
+        unreachable.clone(),
+        unreachable,
+        i64::from(i32::MAX),
+        false,
+    )
+    .unwrap();
+    let clock = FixedClock::from_rfc3339("2025-06-10T12:00:00Z").unwrap();
+    service.check_and_update(&clock).unwrap();
+}
+
 /// When the check is skipped (interval not elapsed), any stale `.old` backup
 /// left from a previous update should be deleted.
 #[tokio::test]
@@ -263,7 +280,7 @@ async fn test_deletes_stale_backup_when_check_is_skipped() {
     let temp_dir = TempDir::new().unwrap();
     let mock_server = MockServer::start().await;
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+    let now = "2025-06-10T12:00:00Z".parse::<Timestamp>().unwrap();
     write_last_checked(&temp_dir, 3, now); // 3 days < 7-day threshold → skip
 
     let backup_path = temp_dir
@@ -321,7 +338,7 @@ async fn test_downloads_and_installs_newer_stable_version() {
     let bin_path = temp_dir.path().join(env!("CARGO_PKG_NAME"));
     fs::write(&bin_path, "old binary bytes").unwrap();
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 10, 12, 0, 0).unwrap();
+    let now = "2025-06-10T12:00:00Z".parse::<Timestamp>().unwrap();
     write_last_checked(&temp_dir, 10, now); // triggers an interval-elapsed check
 
     let base_dir = temp_dir.path().to_path_buf();
@@ -380,7 +397,7 @@ async fn test_skips_pre_release_version_when_not_allowed() {
         .mount(&mock_server)
         .await;
 
-    let now = Utc.with_ymd_and_hms(2025, 6, 1, 12, 0, 0).unwrap();
+    let now = "2025-06-01T12:00:00Z".parse::<Timestamp>().unwrap();
     write_last_checked(&temp_dir, 10, now); // triggers an interval-elapsed check
 
     let base_dir = temp_dir.path().to_path_buf();

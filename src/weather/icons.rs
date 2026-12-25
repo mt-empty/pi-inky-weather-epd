@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use chrono::NaiveDate;
+use jiff::civil;
 use strum_macros::Display;
 
 use crate::configs::settings::{DashboardSettings, RenderOptions};
@@ -14,11 +14,11 @@ pub struct IconContext<'a> {
     pub render_options: &'a RenderOptions,
     /// Resolved once from the injected `Clock`, so moon-phase selection
     /// stays deterministic under `FixedClock`.
-    pub today: NaiveDate,
+    pub today: civil::Date,
 }
 
 impl<'a> IconContext<'a> {
-    pub fn from_settings(settings: &'a DashboardSettings, today: NaiveDate) -> Self {
+    pub fn from_settings(settings: &'a DashboardSettings, today: civil::Date) -> Self {
         Self {
             svg_icons_directory: &settings.misc.svg_icons_directory,
             render_options: &settings.render_options,
@@ -32,8 +32,8 @@ impl<'a> IconContext<'a> {
 /// `use_moon_phase_instead_of_clear_night` is `false` in `config/test.toml`)
 /// but kept in one place so it can't drift between test modules.
 #[cfg(test)]
-pub(crate) fn placeholder_today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()
+pub(crate) fn placeholder_today() -> civil::Date {
+    civil::date(2024, 1, 1)
 }
 
 #[derive(Debug, Display, Copy, Clone)]

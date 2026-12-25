@@ -16,8 +16,8 @@
 
 mod helpers;
 
-use chrono::{Datelike, Days, NaiveDate, TimeZone, Utc};
 use helpers::test_utils::open_meteo_settings;
+use jiff::{civil, tz::TimeZone, SignedDuration, Timestamp, ToSpan};
 use pi_inky_weather_epd::clock::FixedClock;
 use pi_inky_weather_epd::constants::NOT_AVAILABLE;
 use pi_inky_weather_epd::dashboard::context::ContextBuilder;
@@ -25,16 +25,16 @@ use pi_inky_weather_epd::providers::factory::create_provider;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 /// Fixed reference date standing in for "the last time a fetch succeeded".
-fn fetch_date() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2025, 1, 10).unwrap()
+fn fetch_date() -> civil::Date {
+    civil::date(2025, 1, 10)
 }
 
 /// Minimal Daily response JSON covering `num_days` consecutive dates from
 /// `start_date`, matching `open_meteo_daily_endpoint`'s current
 /// `forecast_days=14, past_days=1` (15 dates total).
-fn build_daily_json(start_date: NaiveDate, num_days: u64) -> String {
+fn build_daily_json(start_date: civil::Date, num_days: i64) -> String {
     let dates: Vec<String> = (0..num_days)
-        .map(|i| (start_date + Days::new(i)).format("%Y-%m-%d").to_string())
+        .map(|i| (start_date + i.days()).strftime("%Y-%m-%d").to_string())
         .collect();
     let sunrise: Vec<String> = dates.iter().map(|d| format!("{d}T07:00")).collect();
     let sunset: Vec<String> = dates.iter().map(|d| format!("{d}T18:00")).collect();
@@ -69,11 +69,11 @@ fn build_daily_json(start_date: NaiveDate, num_days: u64) -> String {
 /// Minimal Hourly response JSON covering `num_hours` consecutive UTC hours
 /// from `start`, matching `open_meteo_hourly_endpoint`'s current
 /// `forecast_days=14` (14 * 24 = 336 hours).
-fn build_hourly_json(start: chrono::DateTime<Utc>, num_hours: i64) -> String {
+fn build_hourly_json(start: Timestamp, num_hours: i64) -> String {
     let times: Vec<String> = (0..num_hours)
         .map(|i| {
-            (start + chrono::Duration::hours(i))
-                .format("%Y-%m-%dT%H:%M")
+            (start + SignedDuration::from_hours(i))
+                .strftime("%Y-%m-%dT%H:%M")
                 .to_string()
         })
         .collect();
@@ -126,7 +126,7 @@ struct Probe {
 /// responds 400 (so `Fetcher` falls back to that cache on the first, non-retried
 /// attempt), runs the real provider fetch + `ContextBuilder` pipeline with the
 /// clock at `now`, and returns the fields the grace-period tests assert on.
-async fn probe_at(now: chrono::DateTime<Utc>) -> Probe {
+async fn probe_at(now: Timestamp) -> Probe {
     let mock_server = MockServer::start().await;
     Mock::given(wiremock::matchers::method("GET"))
         .and(wiremock::matchers::path("/v1/forecast"))
@@ -141,20 +141,17 @@ async fn probe_at(now: chrono::DateTime<Utc>) -> Probe {
 
     tokio::task::spawn_blocking(move || {
         let mut settings = open_meteo_settings(&mock_uri);
-        settings.misc.timezone = chrono_tz::UTC;
+        settings.misc.timezone = TimeZone::UTC;
 
         let cache_dir = settings.misc.weather_data_cache_path.clone();
         std::fs::write(
             cache_dir.join("open_meteo_daily_forecast.json"),
-            build_daily_json(fetch_date() - Days::new(1), 15),
+            build_daily_json(fetch_date() - 1.day(), 15),
         )
         .expect("failed to seed daily cache");
         std::fs::write(
             cache_dir.join("open_meteo_hourly_forecast.json"),
-            build_hourly_json(
-                Utc.from_utc_datetime(&fetch_date().and_hms_opt(0, 0, 0).unwrap()),
-                14 * 24,
-            ),
+            build_hourly_json(at_hour_utc(fetch_date(), 0), 14 * 24),
         )
         .expect("failed to seed hourly cache");
 
@@ -189,12 +186,14 @@ async fn probe_at(now: chrono::DateTime<Utc>) -> Probe {
     .expect("blocking task panicked")
 }
 
-fn at_hour_utc(date: NaiveDate, hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(date.year(), date.month(), date.day(), hour, 0, 0)
+fn at_hour_utc(date: civil::Date, hour: i8) -> Timestamp {
+    date.at(hour, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::UTC)
         .unwrap()
+        .timestamp()
 }
 
-fn noon_utc_on(date: NaiveDate) -> chrono::DateTime<Utc> {
+fn noon_utc_on(date: civil::Date) -> Timestamp {
     at_hour_utc(date, 12)
 }
 
@@ -203,7 +202,7 @@ fn noon_utc_on(date: NaiveDate) -> chrono::DateTime<Utc> {
 /// this cache can still populate is `today == fetch_date + 7`.
 #[tokio::test]
 async fn day7_still_populated_at_the_edge_of_the_daily_grace_period() {
-    let today = fetch_date() + Days::new(7);
+    let today = fetch_date() + 7.days();
     let probe = probe_at(noon_utc_on(today)).await;
 
     assert_ne!(probe.day7_name, "Unknown");
@@ -212,7 +211,7 @@ async fn day7_still_populated_at_the_edge_of_the_daily_grace_period() {
 
 #[tokio::test]
 async fn day7_goes_not_available_one_day_past_the_daily_grace_period() {
-    let today = fetch_date() + Days::new(8);
+    let today = fetch_date() + 8.days();
     let probe = probe_at(noon_utc_on(today)).await;
 
     assert_eq!(probe.day7_maxtemp, NOT_AVAILABLE);
@@ -223,7 +222,7 @@ async fn day7_goes_not_available_one_day_past_the_daily_grace_period() {
 /// resolve a forecast window from is `fetch_date + 13` 23:00 UTC.
 #[tokio::test]
 async fn current_hour_still_populated_within_the_hourly_grace_period() {
-    let now = noon_utc_on(fetch_date() + Days::new(13));
+    let now = noon_utc_on(fetch_date() + 13.days());
     let probe = probe_at(now).await;
 
     assert_ne!(probe.current_hour_actual_temp, NOT_AVAILABLE);
@@ -233,7 +232,7 @@ async fn current_hour_still_populated_within_the_hourly_grace_period() {
 async fn current_hour_goes_not_available_past_the_hourly_grace_period() {
     // Last cached hour is fetch_date + 13, 23:00 UTC; one hour past that has
     // no entry left for `find_forecast_window` to pick up.
-    let now = at_hour_utc(fetch_date() + Days::new(14), 0);
+    let now = at_hour_utc(fetch_date() + 14.days(), 0);
     let probe = probe_at(now).await;
 
     assert_eq!(probe.current_hour_actual_temp, NOT_AVAILABLE);

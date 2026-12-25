@@ -77,7 +77,7 @@ hour_format = "auto"
 #   "%m/%d/%Y"       -> 12/06/2025 (US)
 #   "%Y-%m-%d"       -> 2025-12-06 (ISO 8601)
 #   "%a, %-d %b"     -> Sat, 6 Dec
-# See: https://docs.rs/chrono/latest/chrono/format/strftime/
+# See: https://docs.rs/jiff/latest/jiff/fmt/strtime/#conversion-specifications
 # date_format = "%A, %d %B"
 use_moon_phase_instead_of_clear_night = true    # When the sky is clear, the moon phase icon will be used instead of the clear night icon
 x_axis_always_at_min = true                     # Controls x-axis placement when temp is below zero

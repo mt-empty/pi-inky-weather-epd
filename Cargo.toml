@@ -17,8 +17,15 @@ cli = ["dep:clap"] # Enable CLI for simulation/development
 reqwest = { version = "0.13", features = ["blocking", "json"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-chrono = { version = "0.4", features = ["serde"] }
-chrono-tz = { version = "0.10", features = ["serde"] }
+# Without the `tzdb-zoneinfo` feature, timezones always come from the bundled
+# database: the OS copy may be outdated or lack legacy names like `US/Eastern`.
+jiff = { version = "1.1", default-features = false, features = [
+    "std",
+    "serde",
+    "tz-fat",
+    "perf-inline",
+    "tzdb-bundle-always",
+] }
 iana-time-zone = "0.1"
 
 anyhow = "1"

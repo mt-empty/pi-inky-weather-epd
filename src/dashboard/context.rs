@@ -13,8 +13,10 @@ use crate::{
     },
     weather::icons::{HumidityIconName, Icon, IconContext, SunPositionIconName, UVIndexIcon},
 };
-use chrono::{DateTime, NaiveDate, Timelike, Utc};
-use chrono_tz::Tz;
+use jiff::{
+    civil, tz::TimeZone, RoundMode, SignedDuration, Timestamp, TimestampRound, ToSpan, Unit,
+    ZonedDateTime,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -221,7 +223,7 @@ pub struct Context {
 }
 
 impl Context {
-    fn new(settings: &DashboardSettings, today: NaiveDate) -> Self {
+    fn new(settings: &DashboardSettings, today: civil::Date) -> Self {
         let icon_ctx = IconContext::from_settings(settings, today);
         let not_available_icon_path = not_available_icon_path(settings)
             .to_string_lossy()
@@ -354,7 +356,7 @@ pub struct ContextBuilder<'a> {
 
 impl<'a> ContextBuilder<'a> {
     pub fn new(settings: &'a DashboardSettings, clock: &dyn Clock) -> Self {
-        let today = clock.now_local(settings.misc.timezone).date_naive();
+        let today = clock.now_local(&settings.misc.timezone).date();
         let icon_ctx = IconContext::from_settings(settings, today);
         let mut context = Context::new(settings, today);
 
@@ -370,8 +372,8 @@ impl<'a> ContextBuilder<'a> {
             context.debug_location = format!("{:.1}, {:.1}", lat, lon);
 
             // Timezone offset (e.g., "+11:00" or "-05:00")
-            let now = clock.now_local(settings.misc.timezone);
-            context.debug_timezone = now.format("%z").to_string();
+            let now = clock.now_local(&settings.misc.timezone);
+            context.debug_timezone = now.strftime("%z").to_string();
         }
 
         Self {
@@ -431,22 +433,20 @@ impl<'a> ContextBuilder<'a> {
     }
 
     /// Defines the 7-day forecast window starting from today.
-    /// Returns a vector of NaiveDate representing [today, today+1, ..., today+6]
-    fn define_daily_forecast_window(today: NaiveDate) -> Vec<NaiveDate> {
-        (0..7)
-            .map(|offset| today + chrono::Days::new(offset))
-            .collect()
+    /// Returns a vector of civil::Date representing [today, today+1, ..., today+6]
+    fn define_daily_forecast_window(today: civil::Date) -> Vec<civil::Date> {
+        (0..7).map(|offset| today + offset.days()).collect()
     }
 
-    /// Builds a HashMap mapping NaiveDate to DailyForecast references.
+    /// Builds a HashMap mapping civil::Date to DailyForecast references.
     /// Skips forecasts with None dates.
     fn build_date_to_forecast_map(
         daily_forecast_data: &[DailyForecast],
-    ) -> HashMap<NaiveDate, &DailyForecast> {
+    ) -> HashMap<civil::Date, &DailyForecast> {
         daily_forecast_data
             .iter()
             .filter_map(|forecast| {
-                // Date is already NaiveDate - no conversion needed
+                // Date is already civil::Date - no conversion needed
                 forecast.date.map(|date| (date, forecast))
             })
             .collect()
@@ -475,15 +475,15 @@ impl<'a> ContextBuilder<'a> {
                 // Day 0 (today) - show sunrise/sunset times
                 if let Some(forecast) = forecast {
                     if let Some(ref astro) = forecast.astronomical {
-                        // Sunrise/sunset are NaiveDateTime (already in local time)
+                        // Sunrise/sunset are civil::DateTime (already in local time)
                         // Format directly without timezone conversion
                         self.context.sunrise_time = astro
                             .sunrise_time
-                            .map(|dt| dt.format("%H:%M").to_string())
+                            .map(|dt| dt.strftime("%H:%M").to_string())
                             .unwrap_or_else(|| NOT_AVAILABLE.to_string());
                         self.context.sunset_time = astro
                             .sunset_time
-                            .map(|dt| dt.format("%H:%M").to_string())
+                            .map(|dt| dt.strftime("%H:%M").to_string())
                             .unwrap_or_else(|| NOT_AVAILABLE.to_string());
                     }
                 }
@@ -528,14 +528,14 @@ impl<'a> ContextBuilder<'a> {
         clock: &dyn Clock,
     ) -> &mut Self {
         // Get today's local date for comparison
-        let today_local_date = clock.now_local(self.settings.misc.timezone).date_naive();
+        let today_local_date = clock.now_local(&self.settings.misc.timezone).date();
 
         logger::detail(format!(
             "Processing daily forecast starting from: {today_local_date}"
         ));
 
         // Pre-populate day names from local calendar (tomorrow through +6 days)
-        self.initialize_day_names(clock.now_local(self.settings.misc.timezone));
+        self.initialize_day_names(&clock.now_local(&self.settings.misc.timezone));
 
         // Define the 7-day forecast window (today through +6 days)
         let forecast_window = Self::define_daily_forecast_window(today_local_date);
@@ -598,7 +598,7 @@ impl<'a> ContextBuilder<'a> {
         }
     }
 
-    fn initialize_day_names(&mut self, local_midnight_time: DateTime<Tz>) {
+    fn initialize_day_names(&mut self, local_midnight_time: &ZonedDateTime) {
         let language = self.settings.render_options.language;
 
         // Pre-fill day names based on local calendar (independent of forecast data)
@@ -636,27 +636,23 @@ impl<'a> ContextBuilder<'a> {
 
         logger::detail(format!(
             "24h UTC forecast window: {} to {}",
-            utc_forecast_window_start.format("%Y-%m-%d %H:%M"),
-            utc_forecast_window_end.format("%Y-%m-%d %H:%M")
+            utc_forecast_window_start.strftime("%Y-%m-%d %H:%M"),
+            utc_forecast_window_end.strftime("%Y-%m-%d %H:%M")
         ));
 
-        let local_forecast_window_start: DateTime<Tz> =
-            utc_forecast_window_start.with_timezone(&self.settings.misc.timezone);
-        let local_forecast_window_end: DateTime<Tz> =
-            utc_forecast_window_end.with_timezone(&self.settings.misc.timezone);
+        let local_forecast_window_start: ZonedDateTime =
+            utc_forecast_window_start.to_zoned_datetime(self.settings.misc.timezone.clone());
+        let local_forecast_window_end: ZonedDateTime =
+            utc_forecast_window_end.to_zoned_datetime(self.settings.misc.timezone.clone());
         let day_end = local_forecast_window_start
-            .with_hour(0)
-            .unwrap()
-            .with_minute(0)
-            .unwrap()
-            .with_second(0)
-            .unwrap()
-            + chrono::Duration::days(1);
+            .start_of_day()
+            .expect("the forecast window is far from jiff's date limits")
+            + SignedDuration::from_hours(24);
 
         logger::detail(format!(
             "Local forecast window: {} to {}",
-            local_forecast_window_start.format("%Y-%m-%d %H:%M %Z"),
-            local_forecast_window_end.format("%Y-%m-%d %H:%M %Z")
+            local_forecast_window_start.strftime("%Y-%m-%d %H:%M %Z"),
+            local_forecast_window_end.strftime("%Y-%m-%d %H:%M %Z")
         ));
 
         // println!("Day end: {:?}", day_end);
@@ -665,7 +661,7 @@ impl<'a> ContextBuilder<'a> {
             x_axis_always_at_min: self.settings.render_options.x_axis_always_at_min,
             text_colour: self.settings.colours.text_colour.to_string(),
             background_colour: self.settings.colours.background_colour.to_string(),
-            tz: self.settings.misc.timezone,
+            tz: self.settings.misc.timezone.clone(),
             language: self.settings.render_options.language,
             hour_format: self.settings.render_options.hour_format,
             ..Default::default()
@@ -674,8 +670,8 @@ impl<'a> ContextBuilder<'a> {
         Self::populate_graph_data(
             self,
             &hourly_forecast_data,
-            local_forecast_window_start,
-            local_forecast_window_end,
+            utc_forecast_window_start,
+            utc_forecast_window_end,
             &mut graph,
             clock,
         );
@@ -718,17 +714,17 @@ impl<'a> ContextBuilder<'a> {
         Self::set_max_values_for_table(
             self,
             &hourly_forecast_data,
-            local_forecast_window_start,
-            day_end,
-            local_forecast_window_end,
+            &local_forecast_window_start,
+            &day_end,
+            &local_forecast_window_end,
         );
 
         self.context.total_rain_today = (total_between_dates(
             &hourly_forecast_data,
-            &local_forecast_window_start,
-            &local_forecast_window_end,
+            &utc_forecast_window_start,
+            &utc_forecast_window_end,
             |item: &HourlyForecast| item.precipitation.amount(),
-            |item| item.time.with_timezone(&self.settings.misc.timezone),
+            |item| item.time,
         ))
         .to_string();
 
@@ -738,20 +734,21 @@ impl<'a> ContextBuilder<'a> {
     fn find_forecast_window(
         hourly_forecast_data: &[HourlyForecast],
         clock: &dyn Clock,
-    ) -> Option<(chrono::DateTime<Utc>, chrono::DateTime<Utc>)> {
+    ) -> Option<(Timestamp, Timestamp)> {
+        let utc_date = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).date();
         let current_date = clock
             .now_utc()
-            .with_minute(0)
-            .unwrap()
-            .with_second(0)
-            .unwrap()
-            .with_nanosecond(0)
-            .unwrap();
-        let today_utc_date = current_date.date_naive();
+            .round(
+                TimestampRound::new()
+                    .smallest(Unit::Hour)
+                    .mode(RoundMode::Floor),
+            )
+            .expect("rounding down to the hour stays within jiff's range");
+        let today_utc_date = utc_date(current_date);
 
         logger::detail(format!(
             "Current hour (UTC): {} (date: {})",
-            current_date.format("%Y-%m-%d %H:%M"),
+            current_date.strftime("%Y-%m-%d %H:%M"),
             today_utc_date
         ));
 
@@ -765,7 +762,7 @@ impl<'a> ContextBuilder<'a> {
 
         if let Some(forecast_window_start) = first_date {
             // Validate that the first forecast is actually from today (not tomorrow)
-            let forecast_date = forecast_window_start.date_naive();
+            let forecast_date = utc_date(forecast_window_start);
             if forecast_date != today_utc_date {
                 logger::warning(format!(
                     "First available forecast is from {} but expected {}",
@@ -774,7 +771,7 @@ impl<'a> ContextBuilder<'a> {
                 return None;
             }
 
-            let forecast_window_end = forecast_window_start + chrono::Duration::hours(24);
+            let forecast_window_end = forecast_window_start + SignedDuration::from_hours(24);
             Some((forecast_window_start, forecast_window_end))
         } else {
             None
@@ -814,8 +811,8 @@ impl<'a> ContextBuilder<'a> {
     fn populate_graph_data(
         &mut self,
         hourly_forecast_data: &[HourlyForecast],
-        forecast_window_start: chrono::DateTime<Tz>,
-        forecast_window_end: chrono::DateTime<Tz>,
+        forecast_window_start: Timestamp,
+        forecast_window_end: Timestamp,
         graph: &mut HourlyForecastGraph,
         clock: &dyn Clock,
     ) {
@@ -888,10 +885,14 @@ impl<'a> ContextBuilder<'a> {
         self.context.current_hour_weather_icon = current_hour.icon_path(&self.icon_ctx);
         self.context.current_hour_feels_like = current_hour.apparent_temperature.to_string();
         self.context.current_day_date = format_localized_date(
-            clock.now_local(self.settings.misc.timezone),
+            &clock.now_local(&self.settings.misc.timezone),
             self.settings.render_options.effective_date_format(),
             self.settings.render_options.language,
-        );
+        )
+        .unwrap_or_else(|e| {
+            logger::warning(format!("Failed to format the header date: {e}"));
+            NOT_AVAILABLE.to_string()
+        });
         self.context.current_hour_rain_amount = current_hour.precipitation.amount().to_string();
 
         self
@@ -923,46 +924,41 @@ impl<'a> ContextBuilder<'a> {
     fn set_max_values_for_table(
         &mut self,
         hourly_forecast_data: &[HourlyForecast],
-        forecast_window_start: chrono::DateTime<Tz>,
-        day_end: chrono::DateTime<Tz>,
-        forecast_window_end: chrono::DateTime<Tz>,
+        forecast_window_start: &ZonedDateTime,
+        day_end: &ZonedDateTime,
+        forecast_window_end: &ZonedDateTime,
     ) {
         logger::detail("Calculating Max24h values for table");
-        let today_duration = day_end
-            .signed_duration_since(forecast_window_start)
-            .num_hours();
+        let today_duration = day_end.duration_since(forecast_window_start).as_hours();
         logger::detail(format!(
             "Today's graph slice: {} to {} ({} hours)",
-            forecast_window_start.format("%H:%M"),
-            day_end.format("%H:%M"),
+            forecast_window_start.strftime("%H:%M"),
+            day_end.strftime("%H:%M"),
             today_duration
         ));
 
-        let tomorrow_duration = forecast_window_end
-            .signed_duration_since(day_end)
-            .num_hours();
+        let tomorrow_duration = forecast_window_end.duration_since(day_end).as_hours();
         logger::detail(format!(
             "Tomorrow's graph slice: {} to {} ({} hours)",
-            day_end.format("%H:%M"),
-            forecast_window_end.format("%H:%M"),
+            day_end.strftime("%H:%M"),
+            forecast_window_end.strftime("%H:%M"),
             tomorrow_duration
         ));
 
         macro_rules! max_in_today_and_tomorrow {
             ($get_value:expr) => {{
-                let get_time =
-                    |item: &HourlyForecast| item.time.with_timezone(&self.settings.misc.timezone);
+                let get_time = |item: &HourlyForecast| item.time;
                 let max_today = find_max_item_between_dates(
                     hourly_forecast_data,
-                    &forecast_window_start,
-                    &day_end,
+                    &forecast_window_start.timestamp(),
+                    &day_end.timestamp(),
                     $get_value,
                     get_time,
                 );
                 let max_tomorrow = find_max_item_between_dates(
                     hourly_forecast_data,
-                    &day_end,
-                    &forecast_window_end,
+                    &day_end.timestamp(),
+                    &forecast_window_end.timestamp(),
                     $get_value,
                     get_time,
                 );
@@ -1121,7 +1117,7 @@ mod tests {
         fn context_with_unit(unit: TemperatureUnit) -> Context {
             let mut settings = DashboardSettings::load_test_config().unwrap();
             settings.render_options.temp_unit = unit;
-            Context::new(&settings, NaiveDate::from_ymd_opt(2025, 10, 25).unwrap())
+            Context::new(&settings, civil::date(2025, 10, 25))
         }
 
         #[test]
@@ -1169,7 +1165,7 @@ mod tests {
         #[test]
         fn feels_like_block_fits_between_icons_in_every_language() {
             let day2_icon_x = day2_icon_left_x();
-            let today = NaiveDate::from_ymd_opt(2025, 10, 25).unwrap();
+            let today = civil::date(2025, 10, 25);
             for language in Language::iter() {
                 let mut settings = DashboardSettings::load_test_config().unwrap();
                 settings.render_options.language = language;
@@ -1250,12 +1246,8 @@ mod tests {
     mod missing_relative_humidity {
         use super::*;
         use crate::domain::models::{HourlyForecast, Precipitation, Wind};
-        use chrono::TimeZone;
 
-        fn hourly_at(
-            time: chrono::DateTime<Utc>,
-            relative_humidity: Option<u16>,
-        ) -> HourlyForecast {
+        fn hourly_at(time: Timestamp, relative_humidity: Option<u16>) -> HourlyForecast {
             HourlyForecast {
                 time,
                 temperature: Temperature::celsius(20.0),
@@ -1272,17 +1264,17 @@ mod tests {
 
         fn utc_settings() -> DashboardSettings {
             let mut settings = DashboardSettings::load_test_config().unwrap();
-            settings.misc.timezone = chrono_tz::UTC;
+            settings.misc.timezone = TimeZone::UTC;
             settings
         }
 
         #[test]
         fn current_hour_and_max_fall_back_to_not_available() {
             let settings = utc_settings();
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-01-01T12:00:00Z".parse::<Timestamp>().unwrap());
             let hourly_forecast_data = vec![
-                hourly_at(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap(), None),
-                hourly_at(Utc.with_ymd_and_hms(2025, 1, 1, 13, 0, 0).unwrap(), None),
+                hourly_at("2025-01-01T12:00:00Z".parse::<Timestamp>().unwrap(), None),
+                hourly_at("2025-01-01T13:00:00Z".parse::<Timestamp>().unwrap(), None),
             ];
 
             let mut builder = ContextBuilder::new(&settings, &clock);
@@ -1303,11 +1295,14 @@ mod tests {
         #[test]
         fn max_ignores_null_today_and_falls_through_to_tomorrow() {
             let settings = utc_settings();
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-01-01T12:00:00Z".parse::<Timestamp>().unwrap());
             let hourly_forecast_data = vec![
-                hourly_at(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap(), None),
-                hourly_at(Utc.with_ymd_and_hms(2025, 1, 1, 23, 0, 0).unwrap(), None),
-                hourly_at(Utc.with_ymd_and_hms(2025, 1, 2, 1, 0, 0).unwrap(), Some(80)),
+                hourly_at("2025-01-01T12:00:00Z".parse::<Timestamp>().unwrap(), None),
+                hourly_at("2025-01-01T23:00:00Z".parse::<Timestamp>().unwrap(), None),
+                hourly_at(
+                    "2025-01-02T01:00:00Z".parse::<Timestamp>().unwrap(),
+                    Some(80),
+                ),
             ];
 
             let mut builder = ContextBuilder::new(&settings, &clock);
@@ -1329,11 +1324,11 @@ mod tests {
         use super::*;
 
         /// 7 days of mock forecast data starting from `start_date` (local calendar days).
-        fn mock_daily_forecast(start_date: NaiveDate, num_days: usize) -> Vec<DailyForecast> {
+        fn mock_daily_forecast(start_date: civil::Date, num_days: usize) -> Vec<DailyForecast> {
             (0..num_days)
                 .map(|i| {
-                    let date = start_date + chrono::Days::new(i as u64);
-                    let naive_datetime = date.and_hms_opt(6, 30, 0).unwrap();
+                    let date = start_date + (i as i64).days();
+                    let naive_datetime = date.at(6, 30, 0, 0);
                     DailyForecast {
                         date: Some(date),
                         temp_max: Some(Temperature::celsius(20.0 + i as f32)),
@@ -1351,14 +1346,14 @@ mod tests {
         }
 
         /// Clock: Oct 26, 2025, 9:00 AM Melbourne (UTC+11) = Oct 25, 2025, 22:00 UTC.
-        /// Forecast data: 7 days starting from Oct 26 (today) as NaiveDate values.
+        /// Forecast data: 7 days starting from Oct 26 (today) as civil::Date values.
         /// day_index 0 = today (Oct 26, sunrise/sunset only); day_index 1-6 fill
         /// day2-day7 with temp/icon data from Oct 27-Nov 1.
         #[test]
         fn all_seven_days_are_populated() {
             let clock = FixedClock::from_rfc3339("2025-10-25T22:00:00Z")
                 .expect("failed to create fixed clock");
-            let start_date = NaiveDate::from_ymd_opt(2025, 10, 26).unwrap();
+            let start_date = civil::date(2025, 10, 26);
             let daily_forecast_data = mock_daily_forecast(start_date, 7);
 
             let settings = DashboardSettings::load_test_config().unwrap();
@@ -1409,13 +1404,12 @@ mod tests {
     mod error_priority_display {
         use super::*;
         use crate::dashboard::chart::ElementVisibility;
-        use chrono::{TimeZone, Utc};
 
         /// `ContextBuilder::new` requires a clock, but only reads it when
         /// `dev.enable_debug_logs` is true (off by default in test config) —
         /// tests below that don't otherwise need a clock use this placeholder.
         fn placeholder_clock() -> FixedClock {
-            FixedClock::new(Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap())
+            FixedClock::new("2025-01-01T00:00:00Z".parse::<Timestamp>().unwrap())
         }
 
         #[test]
@@ -1564,7 +1558,7 @@ mod tests {
         /// priority) — the higher-priority API warning should win.
         #[test]
         fn realistic_scenario_api_stale_and_incomplete_data() {
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 10, 15, 10, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-10-15T10:00:00Z".parse::<Timestamp>().unwrap());
             let settings = DashboardSettings::load_test_config().unwrap();
             let mut builder = ContextBuilder::new(&settings, &clock);
 
@@ -1677,7 +1671,6 @@ mod tests {
         use super::*;
         use crate::configs::settings::TemperatureUnit;
         use crate::domain::models::{Astronomical, Precipitation};
-        use chrono::{NaiveDateTime, TimeZone};
 
         fn temp_c(value: f32) -> Temperature {
             Temperature::new(value, TemperatureUnit::C)
@@ -1685,7 +1678,7 @@ mod tests {
 
         fn ny_test_settings() -> DashboardSettings {
             let mut settings = DashboardSettings::load_test_config().unwrap();
-            settings.misc.timezone = chrono_tz::America::New_York;
+            settings.misc.timezone = TimeZone::get("America/New_York").unwrap();
             settings
         }
 
@@ -1693,37 +1686,25 @@ mod tests {
         #[test]
         fn with_daily_forecast_data_new_york_est() {
             let settings = ny_test_settings();
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 12, 17, 15, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-12-17T15:00:00Z".parse::<Timestamp>().unwrap());
 
             // Dec 17-23, 2025: Wed, Thu, Fri, Sat, Sun, Mon, Tue
             let daily_forecasts = vec![
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 17).unwrap()),
+                    date: Some(civil::date(2025, 12, 17)),
                     temp_max: Some(temp_c(9.9)),
                     temp_min: Some(temp_c(-2.8)),
                     precipitation: Some(Precipitation::new(Some(10), None, Some(0))),
                     astronomical: Some(Astronomical {
                         // 12:19 UTC = 7:19 AM EST, 21:33 UTC = 4:33 PM EST
-                        sunrise_time: Some(
-                            NaiveDateTime::parse_from_str(
-                                "2025-12-17 07:19:00",
-                                "%Y-%m-%d %H:%M:%S",
-                            )
-                            .unwrap(),
-                        ),
-                        sunset_time: Some(
-                            NaiveDateTime::parse_from_str(
-                                "2025-12-17 16:33:00",
-                                "%Y-%m-%d %H:%M:%S",
-                            )
-                            .unwrap(),
-                        ),
+                        sunrise_time: Some("2025-12-17T07:19:00".parse().unwrap()),
+                        sunset_time: Some("2025-12-17T16:33:00".parse().unwrap()),
                     }),
                     cloud_cover: None,
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 18).unwrap()),
+                    date: Some(civil::date(2025, 12, 18)),
                     temp_max: Some(temp_c(10.3)),
                     temp_min: Some(temp_c(-1.2)),
                     precipitation: Some(Precipitation::new(Some(30), None, Some(1))),
@@ -1732,7 +1713,7 @@ mod tests {
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 19).unwrap()),
+                    date: Some(civil::date(2025, 12, 19)),
                     temp_max: Some(temp_c(11.5)),
                     temp_min: Some(temp_c(1.9)),
                     precipitation: Some(Precipitation::new(Some(50), None, Some(2))),
@@ -1741,7 +1722,7 @@ mod tests {
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 20).unwrap()),
+                    date: Some(civil::date(2025, 12, 20)),
                     temp_max: Some(temp_c(2.2)),
                     temp_min: Some(temp_c(-1.1)),
                     precipitation: None,
@@ -1750,7 +1731,7 @@ mod tests {
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 21).unwrap()),
+                    date: Some(civil::date(2025, 12, 21)),
                     temp_max: Some(temp_c(7.2)),
                     temp_min: Some(temp_c(1.7)),
                     precipitation: None,
@@ -1759,7 +1740,7 @@ mod tests {
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 22).unwrap()),
+                    date: Some(civil::date(2025, 12, 22)),
                     temp_max: Some(temp_c(5.0)),
                     temp_min: Some(temp_c(-1.5)),
                     precipitation: None,
@@ -1768,7 +1749,7 @@ mod tests {
                     weather_code: None,
                 },
                 DailyForecast {
-                    date: Some(NaiveDate::from_ymd_opt(2025, 12, 23).unwrap()),
+                    date: Some(civil::date(2025, 12, 23)),
                     temp_max: Some(temp_c(1.3)),
                     temp_min: Some(temp_c(-3.0)),
                     precipitation: None,
@@ -1814,7 +1795,7 @@ mod tests {
         fn noon_utc_prevents_date_shift_in_est() {
             let settings = ny_test_settings();
             // Fixed clock: Dec 17, 2025 at 2:00 AM EST (early morning)
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 12, 17, 7, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-12-17T07:00:00Z".parse::<Timestamp>().unwrap());
 
             let daily_forecasts = vec![
                 (17, 10.0, -3.0),
@@ -1827,7 +1808,7 @@ mod tests {
             ]
             .into_iter()
             .map(|(day, temp_max, temp_min)| DailyForecast {
-                date: Some(NaiveDate::from_ymd_opt(2025, 12, day).unwrap()),
+                date: Some(civil::date(2025, 12, day)),
                 temp_max: Some(temp_c(temp_max)),
                 temp_min: Some(temp_c(temp_min)),
                 precipitation: None,
@@ -1855,7 +1836,7 @@ mod tests {
         fn skips_past_dates() {
             let settings = ny_test_settings();
             // Fixed clock: Dec 19, 2025 at 10:00 AM EST
-            let clock = FixedClock::new(Utc.with_ymd_and_hms(2025, 12, 19, 15, 0, 0).unwrap());
+            let clock = FixedClock::new("2025-12-19T15:00:00Z".parse::<Timestamp>().unwrap());
 
             // Includes past dates (Dec 17, 18) which should be skipped
             let daily_forecasts = vec![
@@ -1871,7 +1852,7 @@ mod tests {
             ]
             .into_iter()
             .map(|(day, temp_max, temp_min)| DailyForecast {
-                date: Some(NaiveDate::from_ymd_opt(2025, 12, day).unwrap()),
+                date: Some(civil::date(2025, 12, day)),
                 temp_max: Some(temp_c(temp_max)),
                 temp_min: Some(temp_c(temp_min)),
                 precipitation: None,

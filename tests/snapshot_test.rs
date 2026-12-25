@@ -6,6 +6,7 @@ mod helpers;
 
 use helpers::test_utils;
 use helpers::wiremock_setup;
+use jiff::tz::TimeZone;
 use pi_inky_weather_epd::i18n::Language;
 use pi_inky_weather_epd::{clock::FixedClock, generate_weather_dashboard_injection};
 use std::fs;
@@ -436,8 +437,10 @@ mod provider {
             "tests/fixtures/ny_6pm_before_gmt/open_meteo_daily_forecast.json",
         )
         .await;
-        let settings =
-            test_utils::open_meteo_settings_in_tz(&mock_server.uri(), chrono_tz::America::New_York);
+        let settings = test_utils::open_meteo_settings_in_tz(
+            &mock_server.uri(),
+            TimeZone::get("America/New_York").unwrap(),
+        );
 
         let clock =
             FixedClock::from_rfc3339("2025-12-28T23:00:00Z").expect("Failed to create fixed clock");
@@ -489,8 +492,10 @@ mod provider {
             "tests/fixtures/ny_7pm_after_gmt/open_meteo_daily_forecast.json",
         )
         .await;
-        let settings =
-            test_utils::open_meteo_settings_in_tz(&mock_server.uri(), chrono_tz::America::New_York);
+        let settings = test_utils::open_meteo_settings_in_tz(
+            &mock_server.uri(),
+            TimeZone::get("America/New_York").unwrap(),
+        );
 
         let clock =
             FixedClock::from_rfc3339("2025-12-29T00:00:00Z").expect("Failed to create fixed clock");
@@ -559,7 +564,7 @@ mod precipitation {
         .await;
         let settings = test_utils::open_meteo_settings_in_tz(
             &mock_server.uri(),
-            chrono_tz::America::Anchorage,
+            TimeZone::get("America/Anchorage").unwrap(),
         );
 
         let clock =

@@ -1,4 +1,5 @@
 use anyhow::Error;
+use jiff::Timestamp;
 use serde::Deserialize;
 use std::{fmt, fs, io::Write, path::PathBuf, time::Duration};
 use tempfile::NamedTempFile;
@@ -188,11 +189,10 @@ impl Fetcher {
         }
 
         // Try parsing as HTTP-date (RFC 7231)
-        if let Ok(date) = chrono::DateTime::parse_from_rfc2822(value) {
-            let now = chrono::Utc::now();
-            let duration = date.signed_duration_since(now);
-            if duration.num_seconds() > 0 {
-                return Some(Duration::from_secs(duration.num_seconds() as u64));
+        if let Ok(date) = jiff::fmt::rfc2822::parse(value) {
+            let seconds = date.timestamp().duration_since(Timestamp::now()).as_secs();
+            if seconds > 0 {
+                return Some(Duration::from_secs(seconds as u64));
             }
         }
 
@@ -663,6 +663,7 @@ mod tests {
 
     mod parse_retry_after {
         use super::*;
+        use jiff::SignedDuration;
 
         #[test]
         fn integer_seconds() {
@@ -680,11 +681,17 @@ mod tests {
             ); // with whitespace
         }
 
+        fn http_date(at: Timestamp) -> String {
+            jiff::fmt::rfc2822::DateTimePrinter::new()
+                .timestamp_to_rfc9110_string(&at)
+                .unwrap()
+        }
+
         #[test]
-        fn http_date() {
+        fn future_http_date() {
             // Uses a date in the future relative to test execution.
-            let future_date = chrono::Utc::now() + chrono::Duration::seconds(90);
-            let rfc2822 = future_date.to_rfc2822();
+            let future_date = Timestamp::now() + SignedDuration::from_secs(90);
+            let rfc2822 = http_date(future_date);
 
             let result = Fetcher::parse_retry_after(&rfc2822);
             assert!(result.is_some());
@@ -705,8 +712,8 @@ mod tests {
 
         #[test]
         fn past_date_returns_none() {
-            let past_date = chrono::Utc::now() - chrono::Duration::seconds(60);
-            let rfc2822 = past_date.to_rfc2822();
+            let past_date = Timestamp::now() - SignedDuration::from_secs(60);
+            let rfc2822 = http_date(past_date);
             assert_eq!(Fetcher::parse_retry_after(&rfc2822), None);
         }
 

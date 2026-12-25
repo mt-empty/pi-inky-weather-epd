@@ -3,8 +3,7 @@
 //! This module provides a trait-based abstraction for accessing the current time,
 //! which allows for dependency injection and testing of time-dependent logic.
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::{tz::TimeZone, Timestamp, ZonedDateTime};
 
 /// Trait for accessing the current time
 ///
@@ -16,32 +15,33 @@ use chrono_tz::Tz;
 /// Using the system clock in production:
 ///
 /// ```
+/// use jiff::{tz::TimeZone, Timestamp};
 /// use pi_inky_weather_epd::clock::{Clock, SystemClock};
 ///
 /// let clock = SystemClock;
-/// let now = clock.now_local(chrono_tz::Australia::Melbourne);
-/// assert!(now.timestamp() > 0);
+/// let now = clock.now_local(&TimeZone::get("Australia/Melbourne").unwrap());
+/// assert!(now.timestamp() > Timestamp::UNIX_EPOCH);
 /// ```
 ///
 /// Using a fixed clock in tests:
 ///
 /// ```
-/// use chrono::{TimeZone, Utc};
+/// use jiff::{tz::TimeZone, Timestamp};
 /// use pi_inky_weather_epd::clock::{Clock, FixedClock};
 ///
-/// let fixed_time = Utc.with_ymd_and_hms(2025, 10, 9, 22, 0, 0).unwrap();
+/// let fixed_time = "2025-10-09T22:00:00Z".parse::<Timestamp>().unwrap();
 /// let clock = FixedClock::new(fixed_time);
-/// let now = clock.now_local(chrono_tz::Australia::Melbourne);
-/// assert_eq!(now.with_timezone(&Utc), fixed_time);
+/// let now = clock.now_local(&TimeZone::get("Australia/Melbourne").unwrap());
+/// assert_eq!(now.timestamp(), fixed_time);
 /// ```
 pub trait Clock {
     /// Returns the current UTC time
-    fn now_utc(&self) -> DateTime<Utc>;
+    fn now_utc(&self) -> Timestamp;
 
     /// Returns the current time in the given display timezone
     /// (normally `settings.misc.timezone`)
-    fn now_local(&self, tz: Tz) -> DateTime<Tz> {
-        self.now_utc().with_timezone(&tz)
+    fn now_local(&self, tz: &TimeZone) -> ZonedDateTime {
+        self.now_utc().to_zoned_datetime(tz.clone())
     }
 }
 
@@ -52,8 +52,8 @@ pub trait Clock {
 pub struct SystemClock;
 
 impl Clock for SystemClock {
-    fn now_utc(&self) -> DateTime<Utc> {
-        Utc::now()
+    fn now_utc(&self) -> Timestamp {
+        Timestamp::now()
     }
 }
 
@@ -62,7 +62,7 @@ impl Clock for SystemClock {
 /// Returns a predetermined time, useful for testing time-dependent logic.
 #[derive(Debug, Clone, Copy)]
 pub struct FixedClock {
-    fixed_time: DateTime<Utc>,
+    fixed_time: Timestamp,
 }
 
 impl FixedClock {
@@ -75,15 +75,15 @@ impl FixedClock {
     /// # Examples
     ///
     /// ```
-    /// use chrono::{TimeZone, Utc};
+    /// use jiff::Timestamp;
     /// use pi_inky_weather_epd::clock::{Clock, FixedClock};
     ///
     /// // Create a clock fixed at 10 PM UTC on Oct 9, 2025
-    /// let fixed_time = Utc.with_ymd_and_hms(2025, 10, 9, 22, 0, 0).unwrap();
+    /// let fixed_time = "2025-10-09T22:00:00Z".parse::<Timestamp>().unwrap();
     /// let clock = FixedClock::new(fixed_time);
     /// assert_eq!(clock.now_utc(), fixed_time);
     /// ```
-    pub fn new(fixed_time: DateTime<Utc>) -> Self {
+    pub fn new(fixed_time: Timestamp) -> Self {
         Self { fixed_time }
     }
 
@@ -104,16 +104,17 @@ impl FixedClock {
     /// use pi_inky_weather_epd::clock::{Clock, FixedClock};
     ///
     /// let clock = FixedClock::from_rfc3339("2025-10-09T22:00:00Z").unwrap();
-    /// assert_eq!(clock.now_utc().to_rfc3339(), "2025-10-09T22:00:00+00:00");
+    /// assert_eq!(clock.now_utc().to_string(), "2025-10-09T22:00:00Z");
     /// ```
-    pub fn from_rfc3339(timestamp: &str) -> Result<Self, chrono::ParseError> {
-        let fixed_time = DateTime::parse_from_rfc3339(timestamp)?.with_timezone(&Utc);
-        Ok(Self { fixed_time })
+    pub fn from_rfc3339(timestamp: &str) -> Result<Self, jiff::Error> {
+        Ok(Self {
+            fixed_time: timestamp.parse()?,
+        })
     }
 }
 
 impl Clock for FixedClock {
-    fn now_utc(&self) -> DateTime<Utc> {
+    fn now_utc(&self) -> Timestamp {
         self.fixed_time
     }
 }
@@ -121,34 +122,33 @@ impl Clock for FixedClock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Datelike, TimeZone, Timelike};
 
     #[test]
     fn test_system_clock_returns_real_time() {
         let clock = SystemClock;
-        let now_local = clock.now_local(chrono_tz::Australia::Melbourne);
+        let now_local = clock.now_local(&TimeZone::get("Australia/Melbourne").unwrap());
         let now_utc = clock.now_utc();
 
         // Just verify they return something (can't test exact values)
         assert!(now_local.year() >= 2025);
-        assert!(now_utc.year() >= 2025);
+        assert!(now_utc > "2025-01-01T00:00:00Z".parse().unwrap());
     }
 
     #[test]
     fn test_fixed_clock_returns_fixed_time() {
-        let fixed_time = Utc.with_ymd_and_hms(2025, 10, 9, 22, 0, 0).unwrap();
+        let fixed_time = "2025-10-09T22:00:00Z".parse::<Timestamp>().unwrap();
         let clock = FixedClock::new(fixed_time);
 
         let now_utc = clock.now_utc();
         assert_eq!(now_utc, fixed_time);
 
-        let now_local = clock.now_local(chrono_tz::Australia::Melbourne);
+        let now_local = clock.now_local(&TimeZone::get("Australia/Melbourne").unwrap());
         assert_eq!(now_local.year(), 2025);
         assert_eq!(now_local.month(), 10);
         // Day could be 9 or 10 depending on timezone (e.g., AEDT is UTC+11)
         assert!(now_local.day() == 9 || now_local.day() == 10);
         // Verify the times represent the same instant
-        assert_eq!(now_local.with_timezone(&Utc), fixed_time);
+        assert_eq!(now_local.timestamp(), fixed_time);
     }
 
     #[test]
@@ -156,12 +156,7 @@ mod tests {
         let clock = FixedClock::from_rfc3339("2025-10-09T22:00:00Z").unwrap();
         let now_utc = clock.now_utc();
 
-        assert_eq!(now_utc.year(), 2025);
-        assert_eq!(now_utc.month(), 10);
-        assert_eq!(now_utc.day(), 9);
-        assert_eq!(now_utc.hour(), 22);
-        assert_eq!(now_utc.minute(), 0);
-        assert_eq!(now_utc.second(), 0);
+        assert_eq!(now_utc.to_string(), "2025-10-09T22:00:00Z");
     }
 
     #[test]
