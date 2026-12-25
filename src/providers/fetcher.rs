@@ -697,6 +697,12 @@ mod tests {
             );
         }
 
+        /// Servers send `GMT` (RFC 7231), not a numeric offset.
+        #[test]
+        fn http_date_with_gmt_zone() {
+            assert!(Fetcher::parse_retry_after("Fri, 31 Dec 2100 23:59:59 GMT").is_some());
+        }
+
         #[test]
         fn past_date_returns_none() {
             let past_date = chrono::Utc::now() - chrono::Duration::seconds(60);

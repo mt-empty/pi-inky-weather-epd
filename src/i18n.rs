@@ -969,6 +969,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::{format_localized_date, weekday_short, Language};
+    use crate::clock::{Clock, FixedClock};
+    use crate::configs::validation::is_valid_date_format;
     use chrono::{Local, TimeZone, Weekday};
     use strum::IntoEnumIterator;
 
@@ -1054,5 +1056,95 @@ mod tests {
             format_localized_date(date, "%%A, %d %B", Language::Fr),
             "%A, 25 octobre"
         );
+    }
+
+    /// Users keep their `date_format` across upgrades, so every specifier here
+    /// must stay valid and render the same.
+    #[test]
+    fn date_format_specifiers_are_stable() {
+        let date = FixedClock::from_rfc3339("2025-12-05T22:05:07Z")
+            .unwrap()
+            .now_local(chrono_tz::Australia::Melbourne);
+        for (format, expected) in [
+            ("%a", "Sat"),
+            ("%b", "Dec"),
+            ("%c", "Sat Dec  6 09:05:07 2025"),
+            ("%d", "06"),
+            ("%e", " 6"),
+            ("%f", "000000000"),
+            ("%g", "25"),
+            ("%h", "Dec"),
+            ("%j", "340"),
+            ("%k", " 9"),
+            ("%l", " 9"),
+            ("%m", "12"),
+            ("%n", "\n"),
+            ("%p", "AM"),
+            ("%q", "4"),
+            ("%r", "09:05:07 AM"),
+            ("%s", "1764972307"),
+            ("%t", "\t"),
+            ("%u", "6"),
+            ("%v", " 6-Dec-2025"),
+            ("%w", "6"),
+            ("%x", "12/06/25"),
+            ("%y", "25"),
+            ("%z", "+1100"),
+            ("%A", "Saturday"),
+            ("%B", "December"),
+            ("%C", "20"),
+            ("%D", "12/06/25"),
+            ("%F", "2025-12-06"),
+            ("%G", "2025"),
+            ("%H", "09"),
+            ("%I", "09"),
+            ("%M", "05"),
+            ("%P", "am"),
+            ("%R", "09:05"),
+            ("%S", "07"),
+            ("%T", "09:05:07"),
+            ("%U", "48"),
+            ("%V", "49"),
+            ("%W", "48"),
+            ("%X", "09:05:07"),
+            ("%Y", "2025"),
+            ("%Z", "AEDT"),
+            ("%+", "2025-12-06T09:05:07+11:00"),
+            ("%%", "%"),
+            ("%:z", "+11:00"),
+            ("%::z", "+11:00:00"),
+            ("%:::z", "+11"),
+            ("%.f", ""),
+            ("%.3f", ".000"),
+            ("%3f", "000"),
+            ("%-d", "6"),
+            ("%_d", " 6"),
+            ("%0e", "06"),
+            ("%-m", "12"),
+            ("%_m", "12"),
+            ("%-H", "9"),
+            ("%-I", "9"),
+            ("%_H", " 9"),
+            ("%-j", "340"),
+            ("%-y", "25"),
+        ] {
+            // Bracketed because validation trims, and some specifiers render
+            // leading or trailing whitespace.
+            let format = format!("[{format}]");
+            assert!(is_valid_date_format(&format).is_ok(), "{format:?} rejected");
+            assert_eq!(
+                format_localized_date(date, &format, Language::En),
+                format!("[{expected}]"),
+                "{format:?}"
+            );
+        }
+    }
+
+    /// Flags on name specifiers would bypass translation and print English.
+    #[test]
+    fn flagged_name_specifiers_are_rejected() {
+        for format in ["%^A", "%#a", "%-B", "%_b", "%3A", "%^h"] {
+            assert!(is_valid_date_format(format).is_err(), "{format:?} accepted");
+        }
     }
 }

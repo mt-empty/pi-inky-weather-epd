@@ -672,6 +672,44 @@ date_format = "%A, %-d %B %Y""#
         }
     }
 
+    mod timezone {
+        use super::super::DashboardSettings;
+        use anyhow::Result;
+        use config::{Config, File, FileFormat};
+
+        fn load_with_timezone(name: &str) -> Result<DashboardSettings> {
+            let config = Config::builder()
+                .add_source(File::with_name("config/default"))
+                .add_source(File::from_str(
+                    &format!("[misc]\ntimezone = {name:?}"),
+                    FileFormat::Toml,
+                ))
+                .build()?;
+            Ok(DashboardSettings::deserialize_and_validate(config)?)
+        }
+
+        /// Some distributions drop these aliases from their tzdata package, but
+        /// existing configs may still use them.
+        #[test]
+        fn legacy_names_still_load() {
+            for name in [
+                "US/Eastern",
+                "Canada/Pacific",
+                "Asia/Calcutta",
+                "EST5EDT",
+                "UTC",
+                "Australia/Melbourne",
+            ] {
+                assert!(load_with_timezone(name).is_ok(), "{name} rejected");
+            }
+        }
+
+        #[test]
+        fn unknown_name_is_a_config_error() {
+            assert!(load_with_timezone("Not/AZone").is_err());
+        }
+    }
+
     #[test]
     fn hour_format_deserializes_documented_values() {
         assert_eq!(

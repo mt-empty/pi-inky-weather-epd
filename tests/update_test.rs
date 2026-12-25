@@ -232,6 +232,30 @@ async fn test_last_checked_not_updated_on_failure() {
     );
 }
 
+/// `last_checked` files already on devices use a `+00:00` offset with
+/// nanoseconds; both that and the `Z` form must be readable.
+#[test]
+fn test_reads_existing_last_checked_formats() {
+    for (contents, now) in [
+        (
+            "2025-06-07T12:00:00.123456789+00:00",
+            "2025-06-10T12:00:00Z",
+        ),
+        ("2025-06-07T12:00:00Z\n", "2025-06-10T12:00:00Z"),
+    ] {
+        let temp_dir = TempDir::new().unwrap();
+        fs::write(temp_dir.path().join("last_checked"), contents).unwrap();
+        // Port 1 refuses connections, so this only succeeds if the check is skipped.
+        let service = build_service(
+            temp_dir.path().to_path_buf(),
+            "http://127.0.0.1:1".to_string(),
+            false,
+        );
+        let clock = FixedClock::from_rfc3339(now).unwrap();
+        service.check_and_update(&clock).unwrap();
+    }
+}
+
 /// When the check is skipped (interval not elapsed), any stale `.old` backup
 /// left from a previous update should be deleted.
 #[tokio::test]
