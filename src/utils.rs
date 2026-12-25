@@ -10,7 +10,7 @@ use resvg::usvg;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use usvg::fontdb;
+use usvg::{fontdb, FontdbResolver};
 
 /// Converts an SVG file to a PNG file.
 ///
@@ -32,12 +32,13 @@ pub fn convert_svg_to_png(
     let svg_data = fs::read_to_string(input_path)
         .map_err(|e| Error::msg(format!("Failed to read SVG file: {e}")))?;
 
-    let opts = usvg::Options {
-        fontdb: shared_font_db(),
+    let font_resolver = FontdbResolver::new(shared_font_db);
+    let resolvers = usvg::Resolvers {
+        font: &font_resolver,
         ..Default::default()
     };
 
-    let tree = usvg::Tree::from_str(&svg_data, &opts)
+    let tree = usvg::Tree::from_str(&svg_data, &usvg::Options::default(), &resolvers)
         .map_err(|e| Error::msg(format!("Failed to parse SVG: {e}")))?;
 
     // Create a higher resolution canvas
@@ -185,11 +186,12 @@ pub fn measure_stacked_label_dx(
 }
 
 fn render_svg_to_pixmap(svg: &str) -> Option<tiny_skia::Pixmap> {
-    let opts = usvg::Options {
-        fontdb: shared_font_db(),
+    let font_resolver = FontdbResolver::new(shared_font_db);
+    let resolvers = usvg::Resolvers {
+        font: &font_resolver,
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(svg, &opts).ok()?;
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &resolvers).ok()?;
     let size = tree.size().to_int_size();
     let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height())?;
     resvg::render(
