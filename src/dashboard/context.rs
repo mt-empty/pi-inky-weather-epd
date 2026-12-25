@@ -645,9 +645,9 @@ impl<'a> ContextBuilder<'a> {
         let local_forecast_window_end: ZonedDateTime =
             utc_forecast_window_end.to_zoned_datetime(self.settings.misc.timezone.clone());
         let day_end = local_forecast_window_start
-            .start_of_day()
-            .expect("the forecast window is far from jiff's date limits")
-            + SignedDuration::from_hours(24);
+            .tomorrow()
+            .and_then(|tomorrow| tomorrow.start_of_day())
+            .expect("the forecast window is far from jiff's date limits");
 
         logger::detail(format!(
             "Local forecast window: {} to {}",
@@ -1314,6 +1314,73 @@ mod tests {
                 context.max_relative_humidity_font_style,
                 FontStyle::Italic.to_string()
             );
+        }
+    }
+
+    /// The local day is 23 or 25 hours long, or starts at 01:00, on days when
+    /// the clocks change.
+    mod clock_change_days {
+        use super::*;
+        use crate::domain::models::{HourlyForecast, Precipitation, Wind};
+
+        fn hourly_at(time: &str, relative_humidity: u16) -> HourlyForecast {
+            HourlyForecast {
+                time: time.parse().unwrap(),
+                temperature: Temperature::celsius(20.0),
+                apparent_temperature: Temperature::celsius(18.0),
+                wind: Wind::new(10, 15),
+                precipitation: Precipitation::new(Some(0), None, Some(0)),
+                uv_index: 3,
+                relative_humidity: Some(relative_humidity),
+                is_night: false,
+                cloud_cover: None,
+                weather_code: None,
+            }
+        }
+
+        /// Font style of the max humidity cell: italic means the peak is tomorrow.
+        fn max_humidity_style(timezone: &str, now: &str, peak: &str) -> String {
+            let mut settings = DashboardSettings::load_test_config().unwrap();
+            settings.misc.timezone = TimeZone::get(timezone).unwrap();
+            let clock = FixedClock::from_rfc3339(now).unwrap();
+            let mut builder = ContextBuilder::new(&settings, &clock);
+            builder
+                .with_hourly_forecast_data(vec![hourly_at(now, 50), hourly_at(peak, 90)], &clock);
+            assert_eq!(builder.context.max_relative_humidity, "90");
+            builder.context.max_relative_humidity_font_style
+        }
+
+        #[test]
+        fn midnight_after_a_23_hour_day_is_tomorrow() {
+            // 09:00 on 4 October, and 00:00 on 5 October, in Melbourne.
+            let style = max_humidity_style(
+                "Australia/Melbourne",
+                "2026-10-03T22:00:00Z",
+                "2026-10-04T13:00:00Z",
+            );
+            assert_eq!(style, FontStyle::Italic.to_string());
+        }
+
+        #[test]
+        fn last_hour_of_a_25_hour_day_is_today() {
+            // 09:00 and 23:00 on 5 April in Melbourne.
+            let style = max_humidity_style(
+                "Australia/Melbourne",
+                "2026-04-04T23:00:00Z",
+                "2026-04-05T13:00:00Z",
+            );
+            assert_eq!(style, FontStyle::Normal.to_string());
+        }
+
+        #[test]
+        fn day_without_a_midnight_renders() {
+            // Cairo's clocks jump from 00:00 to 01:00 on 24 April.
+            let style = max_humidity_style(
+                "Africa/Cairo",
+                "2026-04-24T08:00:00Z",
+                "2026-04-24T20:00:00Z",
+            );
+            assert_eq!(style, FontStyle::Normal.to_string());
         }
     }
 
