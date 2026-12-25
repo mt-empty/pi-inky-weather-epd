@@ -1,7 +1,8 @@
-use super::models::{DailyForecast, HourlyForecast, Precipitation, Wind};
+use super::models::{DailyForecast, HourlyForecast, Precipitation};
 use crate::logger;
 use crate::weather::icons::{
-    DayNight, Icon, IconContext, PrecipitationChanceName, PrecipitationKind, WindIconName,
+    DayNight, Icon, IconContext, PrecipitationChanceName, PrecipitationKind, WindIcon, WindLevel,
+    WindSource,
 };
 use crate::weather::utils::moon_phase_icon_name;
 
@@ -9,15 +10,28 @@ use crate::weather::utils::moon_phase_icon_name;
 // Icon implementations for domain models
 // ============================================================================
 
-impl Icon for Wind {
-    fn icon_name(&self, ctx: &IconContext) -> String {
-        let speed = self.speed(ctx.render_options.use_gust_instead_of_wind);
-        match speed {
-            0..=20 => WindIconName::Wind,
-            21..=40 => WindIconName::UmbrellaWind,
-            41.. => WindIconName::UmbrellaWindAlt,
+impl HourlyForecast {
+    /// Whether it is raining or snowing this hour. Must use the same source
+    /// priority as this type's `icon_name`, so the wind and weather icons agree.
+    fn is_wet(&self, ctx: &IconContext) -> bool {
+        match self.weather_code {
+            Some(Ok(code)) if ctx.render_options.prefer_weather_codes => code.is_precipitation(),
+            _ => precipitation_amount_to_name(&self.precipitation, true).is_some(),
         }
-        .to_string()
+    }
+
+    #[must_use]
+    pub fn wind_icon(&self, ctx: &IconContext) -> WindIcon {
+        let use_gust = ctx.render_options.use_gust_instead_of_wind;
+        WindIcon {
+            source: if use_gust {
+                WindSource::Gust
+            } else {
+                WindSource::Wind
+            },
+            level: WindLevel::from_kmh(self.wind.speed(use_gust)),
+            is_wet: self.is_wet(ctx),
+        }
     }
 }
 
@@ -240,9 +254,110 @@ impl Icon for HourlyForecast {
 mod tests {
     use super::*;
     use crate::configs::settings::DashboardSettings;
-    use crate::domain::models::Temperature;
+    use crate::domain::models::{Temperature, Wind};
+    use crate::domain::weather_code::WmoWeatherCode;
     use crate::weather::icons::placeholder_today;
     use jiff::{civil::date, Timestamp};
+
+    mod wind_icon {
+        use super::*;
+
+        fn forecast(
+            wind: Wind,
+            precipitation: Precipitation,
+            weather_code: Option<Result<WmoWeatherCode, u8>>,
+        ) -> HourlyForecast {
+            HourlyForecast {
+                time: Timestamp::now(),
+                temperature: Temperature::celsius(18.0),
+                apparent_temperature: Temperature::celsius(16.0),
+                wind,
+                precipitation,
+                uv_index: 3,
+                relative_humidity: Some(70),
+                is_night: false,
+                cloud_cover: Some(80),
+                weather_code,
+            }
+        }
+
+        fn icon(forecast: &HourlyForecast, use_gust: bool, prefer_weather_codes: bool) -> String {
+            let mut settings = DashboardSettings::load_test_config().unwrap();
+            settings.render_options.use_gust_instead_of_wind = use_gust;
+            settings.render_options.prefer_weather_codes = prefer_weather_codes;
+            let ctx = IconContext::from_settings(&settings, placeholder_today());
+            forecast.wind_icon(&ctx).icon_name(&ctx)
+        }
+
+        fn mm(amount: u16) -> Precipitation {
+            Precipitation::new(Some(50), None, Some(amount))
+        }
+
+        #[test]
+        fn umbrella_appears_at_every_level_only_when_wet() {
+            for (speed, level) in [(10, "light"), (30, "moderate"), (50, "strong")] {
+                let dry = forecast(Wind::new(speed, speed), mm(0), None);
+                let wet = forecast(Wind::new(speed, speed), mm(2), None);
+
+                assert_eq!(icon(&dry, false, false), format!("wind-{level}.svg"));
+                assert_eq!(
+                    icon(&wet, false, false),
+                    format!("wind-{level}-umbrella.svg")
+                );
+            }
+        }
+
+        #[test]
+        fn gust_setting_selects_both_source_and_level() {
+            let forecast = forecast(Wind::new(15, 45), mm(0), None);
+
+            assert_eq!(icon(&forecast, false, false), "wind-light.svg");
+            assert_eq!(icon(&forecast, true, false), "gust-strong.svg");
+        }
+
+        #[test]
+        fn preferred_weather_code_overrides_amount() {
+            let drizzle_rounded_to_zero = forecast(
+                Wind::new(10, 10),
+                mm(0),
+                Some(Ok(WmoWeatherCode::DrizzleLight)),
+            );
+            let overcast_with_amount =
+                forecast(Wind::new(10, 10), mm(2), Some(Ok(WmoWeatherCode::Overcast)));
+
+            assert_eq!(
+                icon(&drizzle_rounded_to_zero, false, true),
+                "wind-light-umbrella.svg"
+            );
+            assert_eq!(icon(&overcast_with_amount, false, true), "wind-light.svg");
+        }
+
+        #[test]
+        fn falls_back_to_amount_without_a_usable_weather_code() {
+            let wind = || Wind::new(10, 10);
+            let ignored_code = forecast(wind(), mm(2), Some(Ok(WmoWeatherCode::Overcast)));
+
+            assert_eq!(icon(&ignored_code, false, false), "wind-light-umbrella.svg");
+            for code in [None, Some(Err(42))] {
+                assert_eq!(
+                    icon(&forecast(wind(), mm(2), code), false, true),
+                    "wind-light-umbrella.svg"
+                );
+                assert_eq!(
+                    icon(&forecast(wind(), mm(0), code), false, true),
+                    "wind-light.svg"
+                );
+            }
+        }
+
+        #[test]
+        fn snow_amount_counts_as_wet() {
+            let snow = Precipitation::new_with_snowfall(Some(80), None, Some(1), Some(10));
+            let forecast = forecast(Wind::new(30, 30), snow, None);
+
+            assert_eq!(icon(&forecast, false, false), "wind-moderate-umbrella.svg");
+        }
+    }
 
     mod cloud_cover {
         use super::*;

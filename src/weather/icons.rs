@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use jiff::civil;
-use strum_macros::Display;
+use strum_macros::{Display, EnumIter};
 
 use crate::configs::settings::{DashboardSettings, RenderOptions};
 
@@ -70,14 +70,42 @@ pub enum DayNight {
     Night,
 }
 
-#[derive(Debug, Display)]
-pub enum WindIconName {
-    #[strum(to_string = "wind.svg")]
+/// Which speed the wind icon represents; shown as the swirl colour.
+#[derive(Debug, Display, Copy, Clone, PartialEq, EnumIter)]
+pub enum WindSource {
+    #[strum(to_string = "wind")]
     Wind,
-    #[strum(to_string = "umbrella-wind.svg")]
-    UmbrellaWind,
-    #[strum(to_string = "umbrella-wind-alt.svg")]
-    UmbrellaWindAlt,
+    #[strum(to_string = "gust")]
+    Gust,
+}
+
+#[derive(Debug, Display, Copy, Clone, PartialEq, EnumIter)]
+pub enum WindLevel {
+    #[strum(to_string = "-light")]
+    Light,
+    #[strum(to_string = "-moderate")]
+    Moderate,
+    #[strum(to_string = "-strong")]
+    Strong,
+}
+
+impl WindLevel {
+    #[must_use]
+    pub fn from_kmh(speed_kmh: u16) -> Self {
+        match speed_kmh {
+            0..=20 => Self::Light,
+            21..=40 => Self::Moderate,
+            41.. => Self::Strong,
+        }
+    }
+}
+
+/// The wind icon: an umbrella is shown only when it is raining or snowing.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct WindIcon {
+    pub source: WindSource,
+    pub level: WindLevel,
+    pub is_wet: bool,
 }
 
 #[derive(Debug, Display)]
@@ -199,6 +227,13 @@ impl Icon for SunPositionIconName {
     }
 }
 
+impl Icon for WindIcon {
+    fn icon_name(&self, _ctx: &IconContext) -> String {
+        let umbrella = if self.is_wet { "-umbrella" } else { "" };
+        format!("{}{}{umbrella}.svg", self.source, self.level)
+    }
+}
+
 impl Icon for HumidityIconName {
     fn icon_name(&self, _ctx: &IconContext) -> String {
         self.to_string()
@@ -215,6 +250,43 @@ impl Icon for UVIndexIcon {
 mod tests {
     use super::*;
     use crate::configs::settings::DashboardSettings;
+    use strum::IntoEnumIterator;
+
+    // A missing image is skipped silently at render time, and snapshots only
+    // record its path.
+    #[test]
+    fn every_wind_icon_file_exists() {
+        let settings = DashboardSettings::load_test_config().unwrap();
+        let ctx = IconContext::from_settings(&settings, placeholder_today());
+
+        for source in WindSource::iter() {
+            for level in WindLevel::iter() {
+                for is_wet in [false, true] {
+                    let path = WindIcon {
+                        source,
+                        level,
+                        is_wet,
+                    }
+                    .icon_path(&ctx);
+                    assert!(Path::new(&path).is_file(), "missing icon: {path}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wind_level_boundaries() {
+        for (speed_kmh, expected) in [
+            (0, WindLevel::Light),
+            (20, WindLevel::Light),
+            (21, WindLevel::Moderate),
+            (40, WindLevel::Moderate),
+            (41, WindLevel::Strong),
+            (u16::MAX, WindLevel::Strong),
+        ] {
+            assert_eq!(WindLevel::from_kmh(speed_kmh), expected, "{speed_kmh} km/h");
+        }
+    }
 
     mod uv_index_icon_boundaries {
         use super::*;

@@ -114,6 +114,42 @@ impl TryFrom<u8> for WmoWeatherCode {
 }
 
 impl WmoWeatherCode {
+    /// Whether this code means anything is falling: drizzle, rain, sleet,
+    /// snow, hail or a thunderstorm.
+    #[must_use]
+    pub fn is_precipitation(&self) -> bool {
+        match self {
+            Self::ClearSky
+            | Self::MainlyClear
+            | Self::PartlyCloudy
+            | Self::Overcast
+            | Self::Fog
+            | Self::RimeFog => false,
+            Self::DrizzleLight
+            | Self::DrizzleModerate
+            | Self::DrizzleDense
+            | Self::FreezingDrizzleLight
+            | Self::FreezingDrizzleDense
+            | Self::RainSlight
+            | Self::RainModerate
+            | Self::RainHeavy
+            | Self::FreezingRainLight
+            | Self::FreezingRainHeavy
+            | Self::SnowSlight
+            | Self::SnowModerate
+            | Self::SnowHeavy
+            | Self::SnowGrains
+            | Self::RainShowersSlight
+            | Self::RainShowersModerate
+            | Self::RainShowersViolent
+            | Self::SnowShowersSlight
+            | Self::SnowShowersHeavy
+            | Self::Thunderstorm
+            | Self::ThunderstormHailSlight
+            | Self::ThunderstormHailHeavy => true,
+        }
+    }
+
     /// Convert WMO weather code to icon filename
     ///
     /// Uses recommended intensity gradation:
@@ -341,6 +377,15 @@ impl fmt::Display for WmoWeatherCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn precipitation_starts_at_the_drizzle_codes() {
+        for raw in 0..=99 {
+            if let Ok(code) = WmoWeatherCode::try_from(raw) {
+                assert_eq!(code.is_precipitation(), raw >= 51, "code {raw}");
+            }
+        }
+    }
 
     #[test]
     fn test_wmo_code_conversion() {
