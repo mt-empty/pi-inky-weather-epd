@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path
+    fill="none"
+    stroke="#a000c8"
+    stroke-width="20"
+    stroke-linecap="round"
+    d="M301.2 137.4A40 40 0 1 1 330 205H132"
+  />
+  <path
+    fill="none"
+    stroke="#a000c8"
+    stroke-width="20"
+    stroke-linecap="round"
+    d="M241.2 322.6A40 40 0 1 0 270 255H132"
+  />
+</svg>

@@ -907,7 +907,9 @@ impl<'a> ContextBuilder<'a> {
                 self.settings.render_options.wind_speed_unit,
             )
             .to_string();
-        self.context.current_hour_wind_icon = current_hour.wind.icon_path(&self.icon_ctx);
+        self.context.current_hour_wind_icon = current_hour
+            .wind_icon(&self.icon_ctx)
+            .icon_path(&self.icon_ctx);
         self.context.current_hour_uv_index = current_hour.uv_index.to_string();
         self.context.current_hour_uv_index_icon =
             UVIndexIcon::from(current_hour.uv_index).icon_path(&self.icon_ctx);

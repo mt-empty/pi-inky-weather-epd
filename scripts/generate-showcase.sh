@@ -58,6 +58,10 @@ export APP_API__LONGITUDE="$SHOWCASE_LON"
 # process — the static-screenshot renders below call the binary directly
 # from this script, so it needs its own export of the same value.
 export APP_MISC__TIMEZONE="$SHOWCASE_TZ"
+# Pinned because development.toml turns the debug overlay on, and a
+# developer's local.toml can override either setting.
+export APP_DEV__ENABLE_DEBUG_LOGS=false
+export APP_RENDER_OPTIONS__USE_GUST_INSTEAD_OF_WIND=false
 export FIXTURE_DIR="misc/showcase_fixtures/gif"
 
 ./scripts/simulate-24h.sh "$GIF_DATE" "$GIF_START_HOUR" "$SHOWCASE_TZ"

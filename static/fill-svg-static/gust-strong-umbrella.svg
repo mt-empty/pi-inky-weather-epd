@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g transform="translate(0 12) scale(0.94)">
+    <path
+      fill="none"
+      stroke="#a000c8"
+      stroke-width="20"
+      stroke-linecap="round"
+      d="M89.3 52.1A26 26 0 1 1 108 96H35"
+    />
+    <path
+      fill="none"
+      stroke="#a000c8"
+      stroke-width="20"
+      stroke-linecap="round"
+      d="M186.1 83.0A29 29 0 1 1 207 132H12"
+    />
+    <path
+      fill="none"
+      stroke="#a000c8"
+      stroke-width="20"
+      stroke-linecap="round"
+      d="M35 168H236"
+    />
+    <path
+      fill="none"
+      stroke="#a000c8"
+      stroke-width="20"
+      stroke-linecap="round"
+      d="M169.1 253.0A29 29 0 1 0 190 204H12"
+    />
+    <path
+      fill="none"
+      stroke="#a000c8"
+      stroke-width="20"
+      stroke-linecap="round"
+      d="M73.3 283.9A26 26 0 1 0 92 240H35"
+    />
+    <g transform="translate(-12 -61) scale(1.12)">
+      <!-- White outline keeps the black handle visible on dark themes -->
+      <path
+        fill="none"
+        stroke="white"
+        stroke-width="22"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M220 360a24 24 0 11-34-34l1.8-1.8L343 169"
+      />
+      <path
+        fill="none"
+        stroke="white"
+        stroke-width="22"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M442.8 240c-37.5 37.4-105.9 29.8-152.7-17s-54.5-115.3-17-152.8l4.9 13.1 a71.2 71.2 0 0041.7 41l11.6 4 2.3 7.3 a70.8 70.8 0 0043.8 43.8l7.3 2.4 4 11.5 a71.1 71.1 0 0041 41.7Z"
+      />
+      <path
+        fill="none"
+        stroke="black"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="12"
+        d="M220 360a24 24 0 11-34-34l1.8-1.8L343 169"
+      />
+      <path
+        fill="red"
+        stroke="black"
+        stroke-miterlimit="10"
+        stroke-width="6"
+        d="M442.8 240c-37.5 37.4-105.9 29.8-152.7-17s-54.5-115.3-17-152.8l4.9 13.1 a71.2 71.2 0 0041.7 41l11.6 4 2.3 7.3 a70.8 70.8 0 0043.8 43.8l7.3 2.4 4 11.5 a71.1 71.1 0 0041 41.7Z"
+      />
+      <path
+        fill="none"
+        stroke="black"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="6"
+        d="M384.6 181.8c-33.1 42.6-94.5 41.1-94.5 41.1 s-1.5-61.4 41.1-94.6"
+      />
+    </g>
+  </g>
+</svg>

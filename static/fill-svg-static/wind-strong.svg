@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path
+    fill="none"
+    stroke="#6f6fe8"
+    stroke-width="28"
+    stroke-linecap="round"
+    d="M196.2 66.2A33 33 0 1 1 220 122H60"
+  />
+  <path
+    fill="none"
+    stroke="#6f6fe8"
+    stroke-width="28"
+    stroke-linecap="round"
+    d="M378.9 88.3A46 46 0 1 1 412 166H15"
+  />
+  <path
+    fill="none"
+    stroke="#6f6fe8"
+    stroke-width="28"
+    stroke-linecap="round"
+    d="M60 210H460"
+  />
+  <path
+    fill="none"
+    stroke="#6f6fe8"
+    stroke-width="28"
+    stroke-linecap="round"
+    d="M359.8 325.0A42 42 0 1 0 390 254H15"
+  />
+  <path
+    fill="none"
+    stroke="#6f6fe8"
+    stroke-width="28"
+    stroke-linecap="round"
+    d="M189.8 345.3A28 28 0 1 0 210 298H60"
+  />
+</svg>

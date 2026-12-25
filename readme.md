@@ -99,8 +99,9 @@ The generation of the image is independent of the hardware, so it can be used on
 Some parts of the dashboard are not obvious at first glance:
 
 - The dotted vertical line is midnight, the label next to it is the name of the next day and is written in *italic*.
-- A max value in *italic* also means tomorrow, just like the day label. In the image above, the wind reaches its max of 60 km/h on *Sunday*.
+- A max value in *italic* also means tomorrow, just like the day label. In the image above, the wind reaches its max of 42 km/h on *Sunday*.
 - The coloured bar above the graph is the UV index for each hour. Use the rays of the UV icon as the colour key, they go clockwise from green (low) to purple (extreme). The centre of the icon is the current UV level.
+- The number of swirls in the wind icon is the wind strength: two up to 20 km/h, three up to 40 km/h and five above that. An umbrella means it is raining or snowing. Swirls are blue for wind and purple for gusts, see `use_gust_instead_of_wind`.
 - The solid line is the actual temperature and the dashed line is the feels like temperature, both use the left axis.
 - The filled area is the chance of rain or snow, not the amount, and uses the right axis. White streaks are rain and white dots are snow.
 

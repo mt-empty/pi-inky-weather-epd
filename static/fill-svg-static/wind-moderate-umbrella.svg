@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g transform="translate(0 12) scale(0.94)">
+    <path
+      fill="none"
+      stroke="#6f6fe8"
+      stroke-width="18"
+      stroke-linecap="round"
+      d="M90.6 82.4A27 27 0 1 1 110 128H40"
+    />
+    <path
+      fill="none"
+      stroke="#6f6fe8"
+      stroke-width="18"
+      stroke-linecap="round"
+      d="M181.1 121.0A29 29 0 1 1 202 170H10"
+    />
+    <path
+      fill="none"
+      stroke="#6f6fe8"
+      stroke-width="18"
+      stroke-linecap="round"
+      d="M139.8 259.3A28 28 0 1 0 160 212H40"
+    />
+    <g transform="translate(30 -99) scale(1.22)">
+      <!-- White outline keeps the black handle visible on dark themes -->
+      <path
+        fill="none"
+        stroke="white"
+        stroke-width="22"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M220 360a24 24 0 11-34-34l1.8-1.8L343 169"
+      />
+      <path
+        fill="none"
+        stroke="white"
+        stroke-width="22"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M354.3 327.4c37.5-37.5 29.9-105.8-17-152.7 s-115.3-54.5-152.8-17l13.2 4.9 a71.2 71.2 0 0141 41.7l4 11.5 7.3 2.4a70.9 70.9 0 0143.8 43.8 l2.3 7.2 11.6 4a71.1 71.1 0 0141.7 41Z"
+      />
+      <path
+        fill="none"
+        stroke="black"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="12"
+        d="M220 360a24 24 0 11-34-34l1.8-1.8L343 169"
+      />
+      <path
+        fill="red"
+        stroke="black"
+        stroke-miterlimit="10"
+        stroke-width="6"
+        d="M354.3 327.4c37.5-37.5 29.9-105.8-17-152.7 s-115.3-54.5-152.8-17l13.2 4.9 a71.2 71.2 0 0141 41.7l4 11.5 7.3 2.4a70.9 70.9 0 0143.8 43.8 l2.3 7.2 11.6 4a71.1 71.1 0 0141.7 41Z"
+      />
+      <path
+        fill="none"
+        stroke="black"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="6"
+        d="M296.1 269.3 c42.7-33.2 41.2-94.6 41.2-94.6 s-61.4-1.5-94.6 41.1"
+      />
+    </g>
+  </g>
+</svg>
