@@ -92,6 +92,18 @@ The generation of the image is independent of the hardware, so it can be used on
    0 * * * * cd /home/pi/pi-inky-weather-epd && ./pi-inky-weather-epd && sudo /home/dietpi/env/bin/python3 /home/dietpi/Pimoroni/inky/examples/7color/image.py --file dashboard.png --saturation 1.0
    ```
 
+## Reading the Dashboard
+
+<img src="./misc/languages/dashboard-en.png" alt="Example dashboard" width="600"/>
+
+Some parts of the dashboard are not obvious at first glance:
+
+- The dotted vertical line is midnight, the label next to it is the name of the next day and is written in *italic*.
+- A max value in *italic* also means tomorrow, just like the day label. In the image above, the wind reaches its max of 60 km/h on *Sunday*.
+- The coloured bar above the graph is the UV index for each hour. Use the rays of the UV icon as the colour key, they go clockwise from green (low) to purple (extreme). The centre of the icon is the current UV level.
+- The solid line is the actual temperature and the dashed line is the feels like temperature, both use the left axis.
+- The filled area is the chance of rain or snow, not the amount, and uses the right axis. White streaks are rain and white dots are snow.
+
 ## Configuration
 
 You can override the default configs located at [./config/](./config/) by creating a file at:
